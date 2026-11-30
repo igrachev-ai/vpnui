@@ -1,0 +1,5 @@
+.openchamber/
+.playwright-mcp/
+shots/
+*.log
+.DS_Store

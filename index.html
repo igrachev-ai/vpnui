@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AdGuard VPN — локальный интерфейс</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 4 5.5v6.2c0 4.6 3.2 8.9 8 10.3 4.8-1.4 8-5.7 8-10.3V5.5L12 2Z" fill="currentColor" opacity=".18"/><path d="M12 2 4 5.5v6.2c0 4.6 3.2 8.9 8 10.3 4.8-1.4 8-5.7 8-10.3V5.5L12 2Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m8.6 12.1 2.3 2.3 4.6-4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <div class="brand-text">
+        <strong>AdGuard VPN</strong>
+        <span id="host-label">keenetic-giga · 192.168.1.1</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="theme-btn" title="Тема" aria-label="Переключить тему">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="3.6" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+      </button>
+      <button class="icon-btn" id="session-btn" title="Сессия" aria-label="Сессия">
+        <svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="10" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="banners" id="banners"></div>
+
+  <nav class="nav" id="nav" aria-label="Разделы"></nav>
+
+  <main id="view"></main>
+
+  <div id="sheet-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <section class="demo" id="demo" aria-label="Демо-панель">
+    <button class="demo-toggle" id="demo-toggle" aria-expanded="false">
+      <span class="demo-dot"></span> демо-состояния
+    </button>
+    <div class="demo-body" id="demo-body" hidden></div>
+  </section>
+
+  <p class="proto-note">Неофициальный прототип. Данные вымышлены, к реальному CLI не подключён.</p>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
