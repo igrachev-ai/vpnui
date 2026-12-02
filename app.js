@@ -826,7 +826,8 @@ function renderDemo() {
       <div class="demo-chips">
         <button class="demo-chip" type="button" data-action="demo-account" data-v="in" aria-pressed="${!!S.email}">Вход есть</button>
         <button class="demo-chip" type="button" data-action="demo-account" data-v="out" aria-pressed="${!S.email}">Без входа</button>
-        <button class="demo-chip" type="button" data-action="demo-license" data-v="premium" aria-pressed="${S.license.kind === 'premium'}">Premium</button>
+        <button class="demo-chip" type="button" data-action="demo-license" data-v="premium" aria-pressed="${S.license.kind === 'premium' && S.license.renews}">Premium</button>
+        <button class="demo-chip" type="button" data-action="demo-license" data-v="fixed" aria-pressed="${S.license.kind === 'premium' && !S.license.renews}">Premium разовый</button>
         <button class="demo-chip" type="button" data-action="demo-license" data-v="free" aria-pressed="${S.license.kind === 'free' && Number(S.license.trafficLeft) > 0}">Free</button>
         <button class="demo-chip" type="button" data-action="demo-license" data-v="empty" aria-pressed="${S.license.kind === 'free' && Number(S.license.trafficLeft) <= 0}">Free без трафика</button>
       </div>
@@ -1425,7 +1426,8 @@ document.addEventListener('click', (e) => {
   if (a === 'demo-account') { S.email = t.dataset.v === 'in' ? 'demo@example.com' : null; if (!S.email) S.state = 'disconnected'; render(); return; }
   if (a === 'demo-license') {
     const v = t.dataset.v;
-    S.license.kind = v === 'premium' ? 'premium' : 'free';
+    S.license.kind = v === 'premium' || v === 'fixed' ? 'premium' : 'free';
+    S.license.renews = v !== 'fixed';
     if (v === 'empty') S.license.trafficLeft = 0;
     else if (v === 'free' && Number(S.license.trafficLeft) <= 0) S.license.trafficLeft = 12.4;
     render();
@@ -1516,6 +1518,7 @@ if (schemeQuery) {
   if (q.get('account') === 'out') { S.email = null; S.state = 'disconnected'; }
   if (q.get('free') === '1') S.license.kind = 'free';
   if (q.get('notraffic') === '1') { S.license.kind = 'free'; S.license.trafficLeft = 0; }
+  if (q.get('fixed') === '1') { S.license.kind = 'premium'; S.license.renews = false; }
   if (q.get('virtual') === '1') { S.virtual = true; S.locationId = 'ae-dxb'; }
   if (q.get('update') === '0') S.updateAvailable = false;
   if (q.get('dns') === '1') S.dnsWarning = true;
