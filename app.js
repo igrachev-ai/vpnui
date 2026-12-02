@@ -1,28 +1,33 @@
-/* AdGuard VPN — локальный веб-интерфейс. Прототип.
-   Только возможности, которые есть в vpn-cli (C++): status, connect, disconnect,
-   list-locations, login/logout, license, config, site-exclusions, update, export-logs.
-   Всё состояние — мок. */
+/* AdGuard VPN CLI — локальный веб-интерфейс.
+   Покрывает только команды vpn-cli: status, connect/disconnect,
+   list-locations, login/logout, license, config, site-exclusions,
+   check-update/update, export-logs. Всё состояние — мок. */
 
 const SNAP = {
-  version: '1.8.3',
+  host: 'home-router',
+  address: '192.168.1.1',
+  version: '1.9.0',
   updateVersion: '1.10.0',
-  email: 'demo@example.com',
-  loginLink: 'https://auth.example/adguard-vpn',
-  licenses: {
-    premium: { devices: 10, date: '14.03.2027', renews: true },
-    free: { devices: 2, trafficLeft: 3, trafficMax: 3 },
+  license: {
+    kind: 'premium',           // premium | free
+    devices: 5,
+    date: '14.03.2027',
+    renews: true,
+    trafficLeft: 12.4,
+    trafficMax: 50,
   },
   locations: [
-    { id: 'de-fra', iso: 'DE', country: 'Германия', city: 'Франкфурт', en: 'Frankfurt', ping: 48, virtual: false },
-    { id: 'nl-ams', iso: 'NL', country: 'Нидерланды', city: 'Амстердам', en: 'Amsterdam', ping: 42, virtual: false },
-    { id: 'fi-hel', iso: 'FI', country: 'Финляндия', city: 'Хельсинки', en: 'Helsinki', ping: 55, virtual: false },
-    { id: 'pl-waw', iso: 'PL', country: 'Польша', city: 'Варшава', en: 'Warsaw', ping: 61, virtual: false },
-    { id: 'tr-ist', iso: 'TR', country: 'Турция', city: 'Стамбул', en: 'Istanbul', ping: 74, virtual: false },
-    { id: 'kz-ala', iso: 'KZ', country: 'Казахстан', city: 'Алматы', en: 'Almaty', ping: 89, virtual: false },
-    { id: 'ae-dxb', iso: 'AE', country: 'ОАЭ', city: 'Дубай', en: 'Dubai', ping: 96, virtual: true },
-    { id: 'us-nyc', iso: 'US', country: 'США', city: 'Нью-Йорк', en: 'New York', ping: 128, virtual: false },
-    { id: 'jp-tyo', iso: 'JP', country: 'Япония', city: 'Токио', en: 'Tokyo', ping: 164, virtual: false },
-    { id: 'sg-sin', iso: 'SG', country: 'Сингапур', city: 'Сингапур', en: 'Singapore', ping: 178, virtual: false },
+    { id: 'fastest', iso: 'A', country: 'Авто', city: 'Самая быстрая', en: 'Fastest', ping: 0, virtual: false },
+    { id: 'de-fra', iso: 'DE', country: 'Германия', city: 'Франкфурт', en: 'Frankfurt', ping: 48, virtual: false, lat: 50.11, lon: 8.68 },
+    { id: 'nl-ams', iso: 'NL', country: 'Нидерланды', city: 'Амстердам', en: 'Amsterdam', ping: 42, virtual: false, lat: 52.37, lon: 4.9 },
+    { id: 'fi-hel', iso: 'FI', country: 'Финляндия', city: 'Хельсинки', en: 'Helsinki', ping: 55, virtual: false, lat: 60.17, lon: 24.94 },
+    { id: 'pl-waw', iso: 'PL', country: 'Польша', city: 'Варшава', en: 'Warsaw', ping: 61, virtual: false, lat: 52.23, lon: 21.01 },
+    { id: 'tr-ist', iso: 'TR', country: 'Турция', city: 'Стамбул', en: 'Istanbul', ping: 74, virtual: false, lat: 41.01, lon: 28.98 },
+    { id: 'kz-ala', iso: 'KZ', country: 'Казахстан', city: 'Алматы', en: 'Almaty', ping: 89, virtual: false, lat: 43.24, lon: 76.89 },
+    { id: 'ae-dxb', iso: 'AE', country: 'ОАЭ', city: 'Дубай', en: 'Dubai', ping: 96, virtual: true, lat: 25.2, lon: 55.27 },
+    { id: 'us-nyc', iso: 'US', country: 'США', city: 'Нью-Йорк', en: 'New York', ping: 128, virtual: false, lat: 40.71, lon: -74.01 },
+    { id: 'jp-tyo', iso: 'JP', country: 'Япония', city: 'Токио', en: 'Tokyo', ping: 164, virtual: false, lat: 35.68, lon: 139.65 },
+    { id: 'sg-sin', iso: 'SG', country: 'Сингапур', city: 'Сингапур', en: 'Singapore', ping: 178, virtual: false, lat: 1.35, lon: 103.82 },
   ],
   exclusions: {
     general: ['*.bank.example', 'gosuslugi.ru', '*.local', '192.168.0.0/16'],
@@ -34,12 +39,12 @@ const S = {
   theme: 'auto',
   view: 'status',              // status | locations | exclusions | settings | account
   state: 'connected',          // disconnected | connecting | connected | waitrecovery | recovering | waitnetwork | unavailable | starting
-  email: SNAP.email,
-  license: 'premium',
+  email: 'demo@example.com',
+  license: { ...SNAP.license },
   locationId: 'de-fra',
-  physicalLocationId: 'de-fra',
   mode: 'tun',                 // tun | socks
   protocol: 'quic',            // auto | http2 | quic
+  ipFamily: 'auto',            // auto | ipv4 | ipv6
   postQuantum: true,
   routing: 'auto',             // auto | script | none
   systemDns: true,
@@ -54,191 +59,271 @@ const S = {
   tunName: '',
   tunUseExisting: false,
   boundIf: '',
+  tcpEarlyAck: true,
+  preresolve: true,
+  maxQueries: 50,
+  scannablePorts: '80,443',
   exclusionsMode: 'general',   // general | selective
   ex: {
     general: SNAP.exclusions.general.slice(),
     selective: SNAP.exclusions.selective.slice(),
   },
-  earlyAck: false,
-  preResolve: false,
-  maxQueries: '',
-  scannablePorts: '',
-  version: SNAP.version,
   updateAvailable: true,
-  updateTimer: null,
   dnsWarning: false,
-  onboarded: true,
+  onboarded: false,
+  virtual: false,
   search: '',
-  exDraft: '',
-  connectionTimer: null,
-  toastTimer: null,
-  sheetFocus: null,
-  applySheet: null,
-  details: { cli: false, advanced: false },
+  pending: null,
 };
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const RUSSIAN_PLURALS = new Intl.PluralRules('ru');
+const plural = (n, f) => { const a = Math.abs(n) % 100, b = a % 10; if (a > 10 && a < 20) return f[2]; if (b > 1 && b < 5) return f[1]; if (b === 1) return f[0]; return f[2]; };
 
 const MODE = { tun: 'TUN', socks: 'SOCKS' };
 const PROTO = { auto: 'Авто', http2: 'HTTP/2', quic: 'QUIC' };
 const ROUTING = { auto: 'Авто', script: 'Скрипт', none: 'Без маршрутов' };
 const CHANNEL = { release: 'release', beta: 'beta', nightly: 'nightly' };
+const IPFAMILY = { auto: 'Авто', ipv4: 'IPv4', ipv6: 'IPv6' };
 
-const LOCATIONS = [...SNAP.locations].sort((a, b) => a.ping - b.ping);
-const SYSTEM_THEME = matchMedia('(prefers-color-scheme: dark)');
 const NAV = [
-  ['status', 'Статус', 'power'],
+  ['status', 'Обзор', 'grid'],
   ['locations', 'Локации', 'globe'],
-  ['exclusions', 'Исключения', 'list'],
-  ['settings', 'Настройки', 'gear'],
+  ['exclusions', 'Исключения', 'route'],
+  ['settings', 'Настройки', 'sliders'],
   ['account', 'Аккаунт', 'user'],
 ];
-const STATES = {
-  disconnected: { label: 'Не подключено', sub: 'Трафик идёт напрямую', action: 'connect' },
-  connecting: { label: 'Подключение', sub: () => `Подключаемся в режиме ${MODE[S.mode]}`, action: 'cancel' },
-  connected: { label: 'Подключено', sub: () => locationNote(), action: 'disconnect' },
-  waitrecovery: { label: 'Связь потеряна', sub: 'Ждём восстановления соединения', action: 'cancel' },
-  recovering: { label: 'Переподключение', sub: 'Переподключаемся к локации', action: 'cancel' },
-  waitnetwork: { label: 'Нет сети', sub: 'Ждём появления сети', action: 'cancel' },
-  unavailable: { label: 'Статус недоступен', sub: 'VPN работает, но сервис не отвечает', action: 'disconnect' },
-  starting: { label: 'Запуск', sub: 'VPN поднимается при загрузке', action: 'cancel' },
-};
-const EXPLANATIONS = {
-  general: 'Через VPN идёт всё, кроме списка.',
-  selective: 'Через VPN идёт только список.',
+const VIEW_META = {
+  status: ['Локальный интерфейс', 'Обзор', 'Состояние VPN и быстрые действия.'],
+  locations: ['Серверы', 'Локации', 'Выбор локации и оценка задержки.'],
+  exclusions: ['Маршрутизация', 'Исключения', 'Что идёт мимо VPN, а что через туннель.'],
+  settings: ['Конфигурация', 'Настройки', 'Параметры CLI на этом устройстве.'],
+  account: ['Подписка', 'Аккаунт', 'Вход и лицензия этого устройства.'],
 };
 
-function loc() {
-  return LOCATIONS.find((item) => item.id === S.locationId) || LOCATIONS[0];
+function loc(id = S.locationId) {
+  if (id === 'fastest') return fastest();
+  return SNAP.locations.find((l) => l.id === id) || fastest();
+}
+function fastest() {
+  return SNAP.locations.filter((l) => l.id !== 'fastest').slice().sort((a, b) => a.ping - b.ping)[0];
+}
+function isUp() { return ['connected', 'waitrecovery', 'recovering', 'waitnetwork', 'unavailable', 'starting'].includes(S.state); }
+function exCount() { return S.ex[S.exclusionsMode].length; }
+function planText() {
+  const l = S.license;
+  return l.kind === 'premium' ? `Premium · до ${l.date}` : `Free · ${String(l.trafficLeft).replace('.', ',')} ГБ`;
 }
 
-function locationNote() {
-  return `${loc().country} · ${loc().ping} мс`;
+/* ---------------- map ---------------- */
+
+const MAP = { top: 82, bottom: -56 };
+function project(l) {
+  return {
+    x: ((l.lon + 180) / 360) * 100,
+    y: ((MAP.top - l.lat) / (MAP.top - MAP.bottom)) * 100,
+  };
 }
 
-function socksAddress() {
-  const { host, port } = S.socks;
-  const address = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
-  return `${address}:${port}`;
-}
-
-function listener() {
-  return S.mode === 'tun' ? S.tunName || 'tun0' : socksAddress();
-}
-
-function hasTunnel() {
-  return S.state !== 'disconnected';
-}
-
-function dnsWarning() {
-  return S.dnsWarning && S.systemDns && hasTunnel();
-}
-
-function showUpdate() {
-  return S.updateAvailable && S.version !== SNAP.updateVersion && S.updateTimer === null;
-}
-
-function applyTheme() {
-  document.documentElement.dataset.theme = S.theme === 'auto'
-    ? (SYSTEM_THEME.matches ? 'dark' : 'light')
-    : S.theme;
-}
-
-function focusKey(element) {
-  return element.id || (element.dataset.action ? JSON.stringify(element.dataset) : '');
-}
+/* ---------------- render ---------------- */
 
 function render() {
-  const active = document.activeElement;
-  const focus = !$('#sheet').open && active ? focusKey(active) : '';
-  const fallback = active?.matches('[data-action="ex-remove"], [data-action="ex-clear"]') ? '#ex-input' : null;
-  document.querySelectorAll('[data-details]').forEach((details) => {
-    S.details[details.dataset.details] = details.open;
-  });
-  applyTheme();
-  $('#nav').querySelectorAll('button').forEach((button) => {
-    button.setAttribute('aria-current', S.view === button.dataset.view ? 'page' : 'false');
-  });
-  $('#view').innerHTML = ({ status: pageStatus, locations: pageLocations, exclusions: pageExclusions,
-    settings: pageSettings, account: pageAccount })[S.view]();
+  document.documentElement.dataset.theme = S.theme;
+  renderChrome();
+  $('#banners').innerHTML = renderBanners();
+  $('#view').innerHTML = renderView();
   $('#demo-body').innerHTML = renderDemo();
-  const label = STATES[S.state].label;
-  if ($('#status-live').textContent !== label) $('#status-live').textContent = label;
-  if (focus && !active.isConnected) {
-    const target = [...document.querySelectorAll('[data-action], input, summary')].find((item) => focusKey(item) === focus);
-    (target || (fallback && $(fallback)) || $('[data-action="vpn"]') || $('#view h1'))?.focus({ preventScroll: true });
+}
+
+function renderChrome() {
+  const [eyebrow, title, lede] = VIEW_META[S.view];
+  $('#crumb-view').textContent = title;
+  $('#ver-label').textContent = 'v' + SNAP.version;
+  const service = $('#service-label');
+  if (service) {
+    const down = S.state === 'unavailable';
+    service.classList.toggle('warn', down);
+    service.innerHTML = `<i></i>${down ? 'Сервис не отвечает' : 'Сервис работает'}`;
+  }
+  $('#page-head').innerHTML = `<div class="page-head">
+    <p class="eyebrow">${eyebrow}</p>
+    <h1>${title}</h1>
+    <p class="lede">${lede}</p>
+  </div>`;
+
+  const count = exCount();
+  $('#side-nav').innerHTML = NAV.map(([id, label, ico]) => `
+    <button class="side-item" type="button" data-action="nav" data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}>
+      ${icon(ico, 17)}<span>${label}</span>
+      ${id === 'exclusions' ? `<span class="side-count">${count}</span>` : ''}
+    </button>`).join('');
+  $('#nav').innerHTML = NAV.map(([id, label, ico]) => `
+    <button class="nav-item" type="button" data-action="nav" data-view="${id}" ${S.view === id ? 'aria-current="page"' : ''}>
+      ${icon(ico, 19)}<span>${label}</span>
+    </button>`).join('');
+
+  const l = loc();
+  const state = sideState();
+  const initial = S.email ? S.email[0].toUpperCase() : '';
+  $('#side-foot').innerHTML = `
+    <button class="side-status ${state.cls}" type="button" data-action="nav" data-view="status">
+      <span class="st-top"><i class="st-dot"></i>${state.label}</span>
+      <b>${S.email ? esc(l.city) : 'Вход не выполнен'}</b>
+      <small>${S.email ? `${MODE[S.mode]} · ${PROTO[S.protocol]}` : 'Войдите, чтобы подключиться'}</small>
+    </button>
+    <button class="side-account" type="button" data-action="nav" data-view="account">
+      <span class="avatar">${S.email ? initial : '?'}</span>
+      <span class="acc-text">
+        <b>${S.email ? esc(S.email) : 'Войти в аккаунт'}</b>
+        <small>${S.email ? planText() : 'Лицензия и устройства'}</small>
+      </span>
+      ${icon('chev', 14)}
+    </button>`;
+}
+
+function sideState() {
+  if (!S.email) return { label: 'Нет входа', cls: 'off' };
+  switch (S.state) {
+    case 'connected': return { label: 'Подключено', cls: '' };
+    case 'disconnected': return { label: 'Выключено', cls: 'off' };
+    case 'connecting': return { label: 'Подключение', cls: 'warn' };
+    case 'waitrecovery': return { label: 'Связь потеряна', cls: 'warn' };
+    case 'recovering': return { label: 'Переподключение', cls: 'warn' };
+    case 'waitnetwork': return { label: 'Нет сети', cls: 'warn' };
+    case 'unavailable': return { label: 'Статус недоступен', cls: 'warn' };
+    case 'starting': return { label: 'Запуск', cls: 'warn' };
+    default: return { label: 'Выключено', cls: 'off' };
   }
 }
 
 function renderBanners() {
-  return `<div class="banners">
-    ${showUpdate() ? `<div class="banner info">
-      <span class="banner-icon">${icon('arrow', 16)}</span>
-      <div><strong>Доступна версия ${SNAP.updateVersion}.</strong> <span class="banner-channel">Канал ${S.channel}.</span></div>
-      <button class="banner-action" data-action="update">Обновить</button>
-      <p class="banner-note">Обновление прервёт соединение на несколько секунд.</p>
-    </div>` : ''}
-    ${dnsWarning() ? `<div class="banner warn">
-      <span class="banner-icon">${icon('alert', 16)}</span>
-      <div><strong>Системный DNS не применился.</strong></div>
-    </div>` : ''}
-  </div>`;
+  const out = [];
+  if (S.updateAvailable && SNAP.version !== SNAP.updateVersion) {
+    out.push(`<div class="banner">
+      <span class="banner-icon">${icon('update', 17)}</span>
+      <div><strong>Доступна версия ${esc(SNAP.updateVersion)}.</strong> Канал ${esc(S.channel)}. Обновление прервёт соединение на несколько секунд.</div>
+      <button class="banner-action" type="button" data-action="update">Обновить</button>
+    </div>`);
+  }
+  if (S.dnsWarning) {
+    out.push(`<div class="banner warn">
+      <span class="banner-icon">${icon('alert', 17)}</span>
+      <div><strong>Системный DNS не применился.</strong> VPN работает, но DNS остался прежним.</div>
+    </div>`);
+  }
+  return out.join('');
+}
+
+function renderView() {
+  switch (S.view) {
+    case 'locations': return pageLocations();
+    case 'exclusions': return pageExclusions();
+    case 'settings': return pageSettings();
+    case 'account': return pageAccount();
+    default: return pageStatus();
+  }
+}
+
+/* ---------------- hero ---------------- */
+
+function heroCopy() {
+  const l = loc();
+  const virtual = S.virtual || !!l.virtual;
+  const city = `${l.city}${virtual ? ' (Virtual)' : ''}`;
+  if (!S.email) {
+    return { state: 'disconnected', eyebrow: 'Требуется вход', title: 'Войдите в аккаунт.', sub: 'Без аккаунта подключение, локации и лицензия недоступны.', action: 'login', label: 'Войти по ссылке' };
+  }
+  switch (S.state) {
+    case 'connected':
+      return { state: S.state, eyebrow: 'Соединение защищено', title: 'Вы защищены.', sub: `${city}, ${l.country} · ${l.ping} мс`, action: 'disconnect', label: 'Отключить' };
+    case 'connecting':
+      return { state: S.state, eyebrow: 'Идёт подключение', title: 'Подключаемся.', sub: `Подключаемся к ${city} в режиме ${MODE[S.mode]}.`, action: 'cancel', label: 'Отменить' };
+    case 'waitrecovery':
+      return { state: S.state, eyebrow: 'Связь потеряна', title: 'Связь потеряна.', sub: 'Туннель активен, но связь с сервером потеряна. Ждём восстановления.', action: 'cancel', label: 'Отменить' };
+    case 'recovering':
+      return { state: S.state, eyebrow: 'Восстановление', title: 'Переподключаемся.', sub: `Возвращаем соединение к ${city}.`, action: 'cancel', label: 'Отменить' };
+    case 'waitnetwork':
+      return { state: S.state, eyebrow: 'Нет сети', title: 'Нет сети.', sub: 'Сеть на устройстве пропала. Туннель восстановится сам.', action: 'cancel', label: 'Отменить' };
+    case 'unavailable':
+      return { state: S.state, eyebrow: 'Статус недоступен', title: 'Статус недоступен.', sub: 'VPN работает, но сервис не отвечает на запросы статуса.', action: 'disconnect', label: 'Отключить' };
+    case 'starting':
+      return { state: S.state, eyebrow: 'Запуск', title: 'VPN запускается.', sub: 'Туннель поднимается при загрузке устройства.', action: 'disconnect', label: 'Отключить' };
+    default:
+      return { state: 'disconnected', eyebrow: 'VPN выключен', title: 'VPN выключен.', sub: 'Трафик идёт напрямую, без туннеля.', action: 'connect', label: 'Подключиться' };
+  }
 }
 
 function pageStatus() {
-  return `${renderBanners()}<div class="layout">
-    <div class="side">${renderHero()}${renderSessionCard()}</div>
-    <div class="side">${renderExclusionsCard()}${renderLicenseCard()}${renderCliCard()}</div>
-  </div>`;
+  return `${renderHero()}
+    <div class="cards two">
+      <div class="stack">${renderLocationsCard()}${renderSessionCard()}</div>
+      <div class="stack">${renderPrivacyCard()}${renderLicenseCard()}${renderCliCard()}</div>
+    </div>`;
 }
 
 function renderHero() {
-  const { label, sub, action } = STATES[S.state];
-  const current = loc();
-  const buttonLabel = {
-    connect: S.email ? 'Подключиться' : 'Войти по ссылке',
-    disconnect: 'Отключить',
-    cancel: 'Отменить',
-  }[action];
-  return `<section class="hero" data-state="${S.state}">
-    <div class="hero-top"><span class="state-dot" aria-hidden="true"></span><span class="state-label">${label}</span></div>
-    <div class="hero-place">
-      <h1 tabindex="-1">${S.email ? `${esc(current.city)}${current.virtual ? ' <span class="vtag">Virtual</span>' : ''}` : 'Вход не выполнен'}</h1>
-      ${S.email && S.state !== 'connected' ? `<p class="location-note">${locationNote()}</p>` : ''}
-      <p>${S.email ? (typeof sub === 'function' ? sub() : sub) : 'Войдите в аккаунт, чтобы подключиться'}</p>
+  const c = heroCopy();
+  const l = loc();
+  const virtual = S.virtual || !!l.virtual;
+  const showPin = S.email && (isUp() || S.state === 'connecting');
+  const p = project(l);
+  const pin = showPin
+    ? `<span class="map-pin ${p.x > 62 ? 'flip' : ''}" style="--x:${p.x}%;--y:${p.y}%"><i></i><span>${esc(l.city)}</span></span>`
+    : '';
+  const primaryIcon = c.action === 'login' ? 'arrow' : 'power';
+  return `<section class="hero" data-state="${c.state}" aria-live="polite">
+    <div class="hero-main">
+      <div class="hero-copy">
+        <span class="hero-state"><i class="hero-dot"></i>${c.eyebrow}</span>
+        <h2>${c.title}</h2>
+        <p class="hero-sub">${esc(c.sub)}</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" type="button" data-action="${c.action}">${icon(primaryIcon, 16)}${c.label}</button>
+          ${S.email ? `<button class="icon-btn lg" type="button" data-action="nav" data-view="locations" aria-label="Сменить локацию" title="Сменить локацию">${icon('globe', 17)}</button>` : ''}
+        </div>
+      </div>
+      <div class="hero-map" aria-hidden="true">
+        <div class="map-dots"></div>
+        ${pin}
+      </div>
     </div>
-    ${S.email ? `<div class="chips">
-      <span class="chip">${MODE[S.mode]} · <span class="mono">${esc(listener())}</span></span>
-      <span class="chip">${PROTO[S.protocol]}</span>
-      ${S.postQuantum ? '<span class="chip">Post-quantum</span>' : ''}
-      ${S.state === 'starting' ? '<span class="chip">автозапуск</span>' : ''}
-    </div>` : ''}
-    <div class="hero-action">
-      <button class="btn ${action === 'connect' ? 'btn-primary' : 'btn-ghost'} btn-block" data-action="vpn" ${S.updateTimer !== null ? 'disabled' : ''}>${icon('power', 16)}${S.updateTimer !== null ? 'Обновление…' : buttonLabel}</button>
-      ${S.email ? '<button class="btn-quiet text-link" data-action="nav" data-view="locations">Сменить локацию</button>' : ''}
+    <div class="hero-meta">
+      <div><span>Локация</span><b>${esc(l.city)}${virtual ? '<span class="vtag">Virtual</span>' : ''}</b></div>
+      <div><span>Режим</span><b>${S.mode === 'tun' ? `TUN · ${esc(S.tunName || 'tun0')}` : `SOCKS · ${esc(S.socks.host)}:${S.socks.port}`}</b></div>
+      <div><span>Протокол</span><b>${PROTO[S.protocol]}</b></div>
+      <div><span>Исключения</span><b>${exCount()} · ${S.exclusionsMode === 'selective' ? 'выборочный' : 'общий'}</b></div>
     </div>
   </section>`;
 }
 
-function row(label, value) {
-  return `<div class="row"><span class="label">${label}</span><span class="value">${value}</span></div>`;
+/* ---------------- status cards ---------------- */
+
+function renderLocationsCard() {
+  const rows = SNAP.locations
+    .filter((x) => x.id !== 'fastest')
+    .sort((a, b) => a.ping - b.ping)
+    .slice(0, 3);
+  return `<section class="card">
+    <div class="card-head"><h2>Локации</h2><button class="card-link" type="button" data-action="nav" data-view="locations">Все локации</button></div>
+    <div class="loc-list">${locRow(SNAP.locations[0])}${rows.map(locRow).join('')}</div>
+  </section>`;
 }
 
 function renderSessionCard() {
+  const active = S.state === 'connected';
+  const l = loc();
   return `<section class="card">
-    <div class="card-head"><h2>Параметры сессии</h2></div>
+    <div class="card-head"><h2>Параметры сессии</h2><span class="hint">${S.state === 'starting' ? 'автозапуск' : active ? 'активна' : isUp() ? 'восстановление' : 'не активна'}</span></div>
     <div class="rows">
-      ${row('Режим', `${MODE[S.mode]} · <span class="mono">${esc(listener())}</span>`)}
-      ${row('Протокол', PROTO[S.protocol])}
-      ${S.mode === 'tun' ? row('Маршрутизация', ROUTING[S.routing]) : ''}
-      ${row('DNS', S.dns ? `<span class="mono">${esc(S.dns)}</span>` : 'По умолчанию')}
-      ${row('Системный DNS', dnsWarning() ? 'Не применился' : S.systemDns ? 'Включён' : 'Выключен')}
-      ${row('Post-quantum', S.postQuantum ? 'Включён' : 'Выключен')}
+      <div class="row"><span class="label">Режим</span><span class="value">${S.mode === 'tun' ? `TUN · ${esc(S.tunName || 'tun0')}` : `SOCKS · ${esc(S.socks.host)}:${S.socks.port}`}</span></div>
+      <div class="row"><span class="label">Протокол</span><span class="value">${PROTO[S.protocol]}</span></div>
+      <div class="row"><span class="label">IP-адреса</span><span class="value">${IPFAMILY[S.ipFamily]}</span></div>
+      ${S.mode === 'tun' ? `<div class="row"><span class="label">Маршрутизация</span><span class="value">${ROUTING[S.routing]}</span></div>` : ''}
+      <div class="row"><span class="label">DNS</span><span class="value">${S.dns ? esc(S.dns) : 'по умолчанию'}${S.systemDns ? ' · системный' : ''}</span></div>
+      <div class="row"><span class="label">Сервер</span><span class="value">${esc(l.city)} · ${l.ping} мс</span></div>
     </div>
-    <details class="cli mobile-only" data-details="cli" ${S.details.cli ? 'open' : ''}>
-      <summary id="cli-summary">Вывод <span class="mono">adguardvpn-cli status</span></summary>
+    <details class="cli mobile-only">
+      <summary>Вывод <span class="mono">adguardvpn-cli status</span></summary>
       <pre>${esc(cliStatus())}</pre>
     </details>
   </section>`;
@@ -252,105 +337,91 @@ function renderCliCard() {
 }
 
 function cliStatus() {
-  const { en, virtual } = loc();
-  const city = `${en.toUpperCase()}${virtual ? ' (Virtual)' : ''}`;
-  const address = S.mode === 'tun' ? 'running on' : 'listening on';
-  const target = `${city} in ${MODE[S.mode]} mode, ${address} ${listener()}`;
-  const status = {
-    disconnected: 'VPN is disconnected',
-    connecting: `Connecting to ${target}`,
-    connected: `Connected to ${target}`,
-    waitrecovery: 'Connection lost. Waiting to reconnect…',
-    recovering: `Reconnecting to ${target}`,
-    waitnetwork: 'Network lost. Waiting to connect…',
-    unavailable: 'VPN active, but status unavailable',
-    starting: 'VPN is starting',
-  }[S.state];
-  const lines = [status];
-  if (S.state === 'connected' && S.exclusionsMode === 'selective') {
-    lines.push(`SELECTIVE exclusion mode is used. The tunnel is only active for ${S.ex.selective.length} exclusions`);
+  const l = loc();
+  const city = `${(l.en || l.city).toUpperCase()}${S.virtual || l.virtual ? ' (Virtual)' : ''}`;
+  const run = S.mode === 'tun' ? `, running on ${S.tunName || 'tun0'}` : `, listening on ${S.socks.host}:${S.socks.port}`;
+  switch (S.state) {
+    case 'connected': return `Connected to ${city} in ${MODE[S.mode]} mode${run}` + exclusionsLine();
+    case 'connecting': return `Connecting to ${city} in ${MODE[S.mode]} mode${run}`;
+    case 'waitrecovery': return `Connection lost. Waiting to reconnect to ${city} in ${MODE[S.mode]} mode${run}`;
+    case 'recovering': return `Reconnecting to ${city} in ${MODE[S.mode]} mode${run}`;
+    case 'waitnetwork': return `Network lost. Waiting to connect to ${city} in ${MODE[S.mode]} mode${run}`;
+    case 'unavailable': return 'VPN active, but status unavailable';
+    case 'starting': return 'VPN is starting';
+    default: return 'VPN is disconnected';
   }
-  if (dnsWarning()) lines.push('System DNS could not be configured');
-  return lines.join('\n');
 }
 
-function ruleCount() {
-  const n = S.ex[S.exclusionsMode].length;
-  const form = { one: 'правило', few: 'правила', many: 'правил' };
-  return `${n} ${form[RUSSIAN_PLURALS.select(n)]}`;
+function exclusionsLine() {
+  if (S.exclusionsMode !== 'selective') return '';
+  return `\nSELECTIVE exclusion mode is used. The tunnel is only active for ${exCount()} exclusions`;
 }
 
-function renderExclusionsCard() {
+function renderPrivacyCard() {
   return `<section class="card">
-    <div class="card-head"><h2>Исключения</h2><button class="btn-quiet text-link" data-action="nav" data-view="exclusions">Настроить</button></div>
+    <div class="card-head"><h2>Защита</h2><button class="card-link" type="button" data-action="nav" data-view="settings">Настроить</button></div>
     <div class="rows">
-      ${row('Режим', S.exclusionsMode === 'selective' ? 'Выборочный' : 'Общий')}
-      ${row('Правила', ruleCount())}
+      <div class="row"><span class="label">Post-quantum<small>устойчивость к квантовым атакам</small></span>
+        <button class="switch" type="button" role="switch" aria-checked="${S.postQuantum}" data-action="toggle" data-key="postQuantum" aria-label="Post-quantum"></button>
+      </div>
+      <div class="row"><span class="label">Системный DNS<small>менять DNS всего устройства</small></span>
+        <button class="switch" type="button" role="switch" aria-checked="${S.systemDns}" data-action="toggle" data-key="systemDns" aria-label="Системный DNS"></button>
+      </div>
+      <div class="row"><span class="label">DNS</span><button class="btn-quiet mono" type="button" data-action="edit-text" data-key="dns">${esc(S.dns || 'по умолчанию')}</button></div>
+      <button class="row row-btn" type="button" data-action="nav" data-view="exclusions">
+        <span class="label">Исключения</span>
+        <span class="value">${exCount()} ${plural(exCount(), ['правило', 'правила', 'правил'])} · ${S.exclusionsMode === 'selective' ? 'выборочный' : 'общий'}</span>
+      </button>
     </div>
-    <p class="card-note">${EXPLANATIONS[S.exclusionsMode]}</p>
-  </section>`;
-}
-
-function licenseBadge() {
-  const free = S.license === 'free';
-  return `<span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span>`;
-}
-
-function licenseRows() {
-  const lic = SNAP.licenses[S.license];
-  return `<div class="rows">
-    ${row('Почта', esc(S.email))}
-    ${row('Лимит устройств', lic.devices)}
-    ${S.license === 'free'
-      ? row('Осталось трафика', `${lic.trafficLeft.toLocaleString('ru-RU')} из ${lic.trafficMax} ГБ`)
-      : row(lic.renews ? 'Дата продления' : 'Действует до', esc(lic.date))}
-  </div>`;
-}
-
-function signInCard(message) {
-  return `<section class="card">
-    <div class="empty"><b>Вход не выполнен</b><p>${message}</p></div>
-    <button class="btn btn-primary btn-block" data-action="login">Войти по ссылке</button>
   </section>`;
 }
 
 function renderLicenseCard() {
+  if (!S.email) {
+    return `<section class="card">
+      <div class="card-head"><h2>Лицензия</h2></div>
+      <div class="empty"><b>Вход не выполнен</b><p>Лицензия привязана к аккаунту.</p></div>
+      <button class="btn btn-soft btn-block" type="button" data-action="login">Войти по ссылке</button>
+    </section>`;
+  }
+  const lic = S.license;
+  const free = lic.kind === 'free';
   return `<section class="card">
-    <div class="card-head"><h2>Лицензия</h2>${S.email ? licenseBadge() : ''}</div>
-    ${S.email ? licenseRows() : '<p class="card-note">Войдите в аккаунт, чтобы посмотреть лицензию.</p>'}
+    <div class="card-head"><h2>Лицензия</h2><button class="card-link" type="button" data-action="nav" data-view="account">Аккаунт</button></div>
+    <div class="rows">
+      <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
+      <div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>
+      ${free
+        ? `<div class="row"><span class="label">Осталось трафика</span><span class="value">${String(lic.trafficLeft).replace('.', ',')} из ${lic.trafficMax} ГБ</span></div>`
+        : `<div class="row"><span class="label">${lic.renews ? 'Продлится' : 'Действует до'}</span><span class="value">${esc(lic.date)}</span></div>`}
+    </div>
   </section>`;
 }
 
 /* ---------------- locations ---------------- */
 
-function pageLocations() {
-  if (!S.email) return subhead('Локации') + signInCard('Войдите в аккаунт, чтобы посмотреть список локаций.');
-  return `${subhead('Локации')}
-    <section class="card locations-card">
-      <label class="search">${icon('search', 16)}<input id="loc-search" type="search" aria-label="Поиск по стране или городу" placeholder="Страна или город" value="${esc(S.search)}" autocomplete="off"></label>
-      <div class="loc-list" id="loc-list">${locationRows()}</div>
-    </section>
-    <p class="page-note">Задержка — оценка из списка локаций.</p>`;
+function locRow(l) {
+  const cur = l.id === S.locationId;
+  const bars = l.id === 'fastest' ? '' : `<span class="bars ${l.ping <= 60 ? 'good' : l.ping <= 100 ? 'warn' : 'bad'}"><i></i><i></i><i></i></span>`;
+  return `<button class="loc-row" type="button" data-action="loc" data-id="${l.id}" aria-current="${cur ? 'true' : 'false'}">
+    <span class="iso ${l.id === 'fastest' ? 'fast' : ''}">${l.id === 'fastest' ? icon('bolt', 12) : l.iso}</span>
+    <span class="loc-main">
+      <b>${esc(l.city)}${l.virtual ? '<span class="vtag">Virtual</span>' : ''}</b>
+      <small>${l.id === 'fastest' ? 'ближайший сервер' : esc(l.country)}</small>
+    </span>
+    <span class="ping">${bars}<b>${l.id === 'fastest' ? 'авто' : l.ping + ' мс'}</b></span>
+    ${cur ? '<span class="sel">выбрана</span>' : ''}
+  </button>`;
 }
 
-function locationRows() {
-  const q = S.search.trim().toLocaleLowerCase('ru');
-  const list = LOCATIONS.filter((l) => `${l.city} ${l.country} ${l.iso} ${l.en}`.toLocaleLowerCase('ru').includes(q));
-  if (!list.length) return '<div class="empty" role="status"><b>Локации не найдены</b><p>Попробуйте другую страну или город.</p></div>';
-  const fastest = S.locationId === 'fastest';
-  return `${q ? '' : `<button class="loc fast" data-action="loc" data-id="fastest" aria-current="${fastest}">
-      <span class="iso">${icon('arrow', 15)}</span>
-      <span class="loc-main"><b>Самая быстрая</b><span>Выбор по задержке</span></span>
-      <span class="ping"><b class="mono">-f</b>${fastest ? '<span>Выбрана</span>' : ''}</span>
-    </button>`}
-    ${list.map((l) => {
-      const selected = l.id === S.locationId;
-      return `<button class="loc" data-action="loc" data-id="${l.id}" aria-current="${selected}">
-        <span class="iso">${l.iso}</span>
-        <span class="loc-main"><b>${esc(l.city)}${l.virtual ? ' <span class="vtag">Virtual</span>' : ''}</b><span>${esc(l.country)}</span></span>
-        <span class="ping"><b>${l.ping} мс</b>${selected ? '<span>Выбрана</span>' : ''}</span>
-      </button>`;
-    }).join('')}`;
+function pageLocations() {
+  const q = S.search.trim().toLowerCase();
+  const list = SNAP.locations.filter((l) => l.id === 'fastest' || !q || `${l.city} ${l.country} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q));
+  return `<section class="card">
+    <label class="search">${icon('search', 15)}<input id="loc-search" type="text" placeholder="Страна или город" value="${esc(S.search)}" autocomplete="off"></label>
+    <div class="loc-list" id="loc-list">${list.length ? list.map(locRow).join('') : `<div class="empty"><b>Ничего не найдено</b><p>Проверьте страну или город.</p></div>`}</div>
+  </section>
+  <p class="page-note">Задержка — оценка из списка локаций, а не живой пинг. Виртуальные локации помечены.</p>`;
 }
 
 /* ---------------- exclusions ---------------- */
@@ -359,289 +430,270 @@ function pageExclusions() {
   const list = S.ex[S.exclusionsMode];
   const selective = S.exclusionsMode === 'selective';
   const items = list.length
-    ? list.map((rule, i) => `<div class="row">
-        <span class="rule mono">${esc(rule)}</span>
-        <button class="btn-quiet" data-action="ex-remove" data-i="${i}" aria-label="Удалить ${esc(rule)}">Удалить</button>
+    ? list.map((v, i) => `<div class="row">
+        <span class="label mono" style="font-size:11px;color:var(--text)">${esc(v)}</span>
+        <button class="btn-quiet" type="button" data-action="ex-remove" data-i="${i}">Удалить</button>
       </div>`).join('')
-    : '<div class="empty"><b>Список пуст</b><p>Добавьте домен, маску или подсеть.</p></div>';
-  return `${subhead('Исключения')}
-    <section class="card">
-      <div class="card-head"><h2>Режим</h2><span class="hint">${ruleCount()}</span></div>
-      <div class="seg seg-wide" role="group" aria-label="Режим исключений">
-        <button data-action="ex-mode" data-mode="general" aria-pressed="${!selective}">Общий</button>
-        <button data-action="ex-mode" data-mode="selective" aria-pressed="${selective}">Выборочный</button>
+    : `<div class="empty"><b>Список пуст</b><p>${selective ? 'Ни один сайт не идёт через VPN.' : 'Весь трафик идёт через VPN.'}</p></div>`;
+  return `<section class="card">
+      <div class="card-head"><h2>Режим</h2><span class="hint">${list.length} ${plural(list.length, ['правило', 'правила', 'правил'])}</span></div>
+      <div class="seg seg-block">
+        <button type="button" data-action="ex-mode" data-mode="general" aria-pressed="${!selective}">Общий</button>
+        <button type="button" data-action="ex-mode" data-mode="selective" aria-pressed="${selective}">Выборочный</button>
       </div>
-      <p class="card-note">${EXPLANATIONS[S.exclusionsMode]}</p>
+      <p class="card-note">${selective ? 'Через VPN идёт только перечисленное. Остальное — напрямую.' : 'Через VPN идёт всё, кроме перечисленного.'}</p>
     </section>
     <section class="card">
-      <div class="card-head"><h2>${selective ? 'Через VPN' : 'Напрямую'}</h2>${list.length ? '<button class="btn-quiet text-link" data-action="ex-clear">Очистить</button>' : ''}</div>
+      <div class="card-head"><h2>${selective ? 'Через VPN' : 'Напрямую'}</h2>${list.length ? `<button class="card-link" type="button" data-action="ex-clear">Очистить</button>` : ''}</div>
       <div class="rows">${items}</div>
-      <form class="add-rule" id="ex-form" data-action="ex-add">
-        <label for="ex-input" class="sr-only">Домен, маска или подсеть</label>
-        <input id="ex-input" name="rule" placeholder="Домен, маска или подсеть" value="${esc(S.exDraft)}" required autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button class="btn btn-primary" type="submit">Добавить</button>
-      </form>
-    </section>
-    <p class="page-note">Списки режимов хранятся отдельно.</p>`;
+      <div class="add-row">
+        <input id="ex-input" type="text" placeholder="example.com" autocomplete="off">
+        <button class="btn btn-soft" type="button" data-action="ex-add">Добавить</button>
+      </div>
+      <p class="card-note">Домены, маски и подсети. Списки для общего и выборочного режимов хранятся отдельно.</p>
+    </section>`;
 }
 
 /* ---------------- settings ---------------- */
 
-const EDIT_FIELDS = {
-  tunName: { label: 'Имя TUN-интерфейса', note: 'Пустое поле вернёт имя по умолчанию.' },
-  boundIf: { label: 'Исходящий интерфейс', note: 'Пустое поле вернёт выбор интерфейса по умолчанию.' },
-  dns: { label: 'DNS-сервер', note: 'Пустое поле вернёт DNS-сервер по умолчанию.' },
-  socksUser: { label: 'Логин SOCKS', note: 'Пустое поле сбросит логин SOCKS.' },
-  maxQueries: { label: 'Максимум запросов pre-resolve', type: 'number' },
-  scannablePorts: { label: 'Порты для проверки', note: 'Перечислите порты через запятую. Пустое поле вернёт список по умолчанию.' },
-};
-
-function segRow(label, key, values) {
+function segRow(label, key, opts, map, hint) {
   return `<div class="row">
-    <span class="label">${label}</span>
-    <span class="seg" role="group" aria-label="${label}">${Object.entries(values).map(([value, text]) =>
-      `<button data-action="setting" data-key="${key}" data-value="${value}" aria-pressed="${S[key] === value}">${text}</button>`
-    ).join('')}</span>
+    <span class="label">${label}${hint ? `<small>${hint}</small>` : ''}</span>
+    <span class="seg">${opts.map((v) => `<button type="button" data-action="setting" data-key="${key}" data-value="${v}" aria-pressed="${S[key] === v}">${map[v]}</button>`).join('')}</span>
   </div>`;
 }
-
 function switchRow(label, key, hint) {
   return `<div class="row">
     <span class="label">${label}${hint ? `<small>${hint}</small>` : ''}</span>
-    <button class="switch" role="switch" aria-checked="${S[key]}" data-action="toggle" data-key="${key}" aria-label="${label}"></button>
+    <button class="switch" type="button" role="switch" aria-checked="${S[key]}" data-action="toggle" data-key="${key}" aria-label="${label}"></button>
   </div>`;
 }
-
-function settingValue(key) {
-  return key === 'socksUser' ? S.socks.user : S[key];
-}
-
-function textRow(key) {
-  const { label } = EDIT_FIELDS[key];
-  const value = settingValue(key);
-  return `<div class="row"><span class="label">${label}</span>
-    <button class="btn-quiet text-link ${value && key === 'dns' ? 'mono' : ''}" data-action="edit" data-key="${key}" aria-label="Изменить ${label}">${esc(value || 'По умолчанию')}</button>
+function valueRow(label, value, action, hint) {
+  return `<div class="row">
+    <span class="label">${label}${hint ? `<small>${hint}</small>` : ''}</span>
+    <button class="btn-quiet mono" type="button" ${action}>${value}</button>
   </div>`;
 }
 
 function pageSettings() {
-  const tun = S.mode === 'tun';
-  return `${subhead('Настройки')}
-    <section class="card">
+  const connection = `<section class="card">
       <div class="card-head"><h2>Соединение</h2></div>
       <div class="rows">
-        ${segRow('Режим', 'mode', MODE)}
-        ${segRow('Протокол', 'protocol', PROTO)}
-        ${tun ? segRow('Маршрутизация TUN', 'routing', ROUTING) : ''}
-        ${switchRow('Post-quantum', 'postQuantum')}
-        ${tun ? textRow('tunName') + switchRow('Использовать готовый TUN', 'tunUseExisting', 'Только Linux') : ''}
-        ${textRow('boundIf')}
+        <div class="row"><span class="label">Режим<small>перезапустит туннель</small></span>
+          <span class="seg">
+            <button type="button" data-action="mode" data-v="tun" aria-pressed="${S.mode === 'tun'}">TUN</button>
+            <button type="button" data-action="mode" data-v="socks" aria-pressed="${S.mode === 'socks'}">SOCKS</button>
+          </span>
+        </div>
+        ${segRow('Протокол', 'protocol', ['auto', 'http2', 'quic'], PROTO, 'перезапустит туннель')}
+        ${segRow('IP-адреса', 'ipFamily', ['auto', 'ipv4', 'ipv6'], IPFAMILY, 'при подключении')}
+        ${S.mode === 'tun' ? segRow('Маршрутизация', 'routing', ['auto', 'script', 'none'], ROUTING) : ''}
+        ${switchRow('Post-quantum', 'postQuantum', 'устойчивость к квантовым атакам')}
+        ${S.mode === 'tun' ? valueRow('Имя TUN', esc(S.tunName || 'по умолчанию'), 'data-action="edit-text" data-key="tunName"') : ''}
+        ${S.mode === 'tun' ? switchRow('Готовый TUN', 'tunUseExisting', 'только Linux') : ''}
+        ${valueRow('Исходящий интерфейс', esc(S.boundIf || 'не задан'), 'data-action="edit-text" data-key="boundIf"')}
       </div>
-    </section>
-    <section class="card">
+    </section>`;
+
+  const network = `<section class="card">
       <div class="card-head"><h2>Сеть</h2></div>
       <div class="rows">
-        ${textRow('dns')}
-        ${switchRow('Менять системный DNS', 'systemDns')}
-        ${tun ? '' : `<div class="row"><span class="label">SOCKS-хост и порт</span>
-          <button class="btn-quiet text-link mono" data-action="edit-socks" aria-label="Изменить SOCKS-хост и порт">${esc(socksAddress())}</button>
-        </div>${textRow('socksUser')}`}
+        ${valueRow('DNS', esc(S.dns || 'по умолчанию'), 'data-action="edit-text" data-key="dns"')}
+        ${switchRow('Системный DNS', 'systemDns', S.mode === 'tun' ? 'для всего устройства' : 'только для прокси')}
+        ${S.mode === 'socks' ? valueRow('SOCKS-адрес', `${esc(S.socks.host)}:${S.socks.port}`, 'data-action="edit-socks"') : ''}
+        ${S.mode === 'socks' ? valueRow('Логин SOCKS', esc(S.socks.user || 'не задан'), 'data-action="edit-user"') : ''}
       </div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>Обновления</h2></div>
+    </section>`;
+
+  const updates = `<section class="card">
+      <div class="card-head"><h2>Обновления</h2><span class="hint">${esc(SNAP.version)}</span></div>
       <div class="rows">
-        ${segRow('Канал', 'channel', CHANNEL)}
-        ${row('Текущая версия', S.version)}
-        ${S.updateTimer !== null ? row('Обновление', 'Устанавливается…') : ''}
-        ${showUpdate() ? `<div class="row"><span class="label">Доступна версия ${SNAP.updateVersion}</span>
-          <button class="btn btn-primary btn-sm" data-action="update">Обновить</button>
-        </div>` : ''}
-        <div class="row"><button class="btn-quiet text-link" data-action="check-update" ${S.updateTimer !== null ? 'disabled' : ''}>Проверить обновления</button></div>
+        ${segRow('Канал', 'channel', ['release', 'beta', 'nightly'], CHANNEL)}
+        <div class="row"><span class="label">Проверка</span>
+          <button class="btn-quiet" type="button" data-action="check-update">${S.updateAvailable ? `доступна ${esc(SNAP.updateVersion)}` : 'обновлений нет'}</button>
+        </div>
       </div>
-    </section>
-    <section class="card">
+    </section>`;
+
+  const service = `<section class="card">
       <div class="card-head"><h2>Служебное</h2></div>
       <div class="rows">
-        ${switchRow('Подробный лог', 'debug')}
-        ${switchRow('Уведомления о статусе', 'notifications')}
-        ${switchRow('Подсказки после команд', 'hints')}
+        ${switchRow('Подробный лог', 'debug', 'нужен перезапуск')}
+        ${switchRow('Уведомления', 'notifications')}
+        ${switchRow('Подсказки', 'hints')}
         ${switchRow('Отчёты о падениях', 'crash')}
         ${switchRow('Анонимная статистика', 'telemetry')}
-        <div class="row"><button class="btn-quiet text-link" data-action="export-logs">Выгрузить логи</button></div>
+        <div class="row"><span class="label">Логи</span><button class="btn-quiet" type="button" data-action="export-logs">Выгрузить архив</button></div>
       </div>
-    </section>
-    <details class="card advanced" data-details="advanced" ${S.details.advanced ? 'open' : ''}>
-      <summary id="advanced-summary">Дополнительно</summary>
-      <div class="rows">
-        ${switchRow('TCP early ACK для исключений', 'earlyAck')}
-        ${switchRow('Pre-resolve исключений', 'preResolve')}
-        ${textRow('maxQueries')}
-        ${textRow('scannablePorts')}
-        <div class="row"><button class="btn-quiet text-link" data-action="route-script">Создать скрипт маршрутов</button></div>
+    </section>`;
+
+  const advanced = `<details class="card advanced span-2">
+      <summary>Дополнительно</summary>
+      <div class="advanced-body">
+        ${switchRow('TCP early ACK', 'tcpEarlyAck', 'для исключений')}
+        ${switchRow('Pre-resolve исключений', 'preresolve')}
+        ${valueRow('Max queries', String(S.maxQueries), 'data-action="edit-text" data-key="maxQueries"')}
+        ${valueRow('Scannable ports', esc(S.scannablePorts || 'не заданы'), 'data-action="edit-text" data-key="scannablePorts"')}
+        <div class="row"><span class="label">Скрипт маршрутов<small>создаётся на устройстве</small></span>
+          <button class="btn-quiet" type="button" data-action="create-route">Создать</button>
+        </div>
       </div>
     </details>`;
+
+  return `<div class="settings-grid">
+    <div class="stack">${connection}${network}</div>
+    <div class="stack">${updates}${service}</div>
+    ${advanced}
+  </div>`;
 }
+
+/* ---------------- account ---------------- */
 
 function pageAccount() {
-  if (!S.email) return subhead('Аккаунт') + signInCard('Вход нужен для списка локаций, лицензии и подключения.');
-  return `${subhead('Аккаунт')}
-    <section class="card">
-      <div class="card-head"><h2>Лицензия</h2>${licenseBadge()}</div>
-      ${licenseRows()}
-      <button class="btn btn-danger btn-block account-logout" data-action="logout">Выйти</button>
-    </section>`;
-}
-
-function subhead(title) {
-  return `<div class="subhead"><h1 tabindex="-1">${title}</h1></div>`;
+  if (!S.email) {
+    return `<section class="plan off">
+        <div class="plan-map" aria-hidden="true"><div class="map-dots"></div></div>
+        <span class="badge neutral">Нет входа</span>
+        <h2>Войдите в аккаунт.</h2>
+        <p>Аккаунт нужен для списка локаций, лицензии и подключения к VPN.</p>
+        <div class="plan-meta"><div><span>Вход</span><b>по ссылке</b></div><div><span>Код</span><b>не требуется</b></div></div>
+      </section>
+      <div class="cards">
+        <section class="card">
+          <div class="card-head"><h2>Вход</h2></div>
+          <p class="card-note" style="margin-top:0">CLI печатает ссылку и ждёт подтверждения в браузере. Введите её на телефоне или компьютере.</p>
+          <button class="btn btn-primary btn-block" style="margin-top:12px" type="button" data-action="login">Войти по ссылке</button>
+        </section>
+      </div>`;
+  }
+  const lic = S.license;
+  const free = lic.kind === 'free';
+  return `<section class="plan">
+      <div class="plan-map" aria-hidden="true"><div class="map-dots"></div></div>
+      <span class="badge">${free ? 'Free' : 'Premium'}</span>
+      <h2>${free ? 'Бесплатный тариф.' : 'Подписка активна.'}</h2>
+      <p>${free
+        ? `Осталось ${String(lic.trafficLeft).replace('.', ',')} ГБ из ${lic.trafficMax} ГБ на этот месяц.`
+        : `${lic.renews ? 'Подписка продлится' : 'Подписка действует до'} ${esc(lic.date)}. Лимит — ${lic.devices} ${plural(lic.devices, ['устройство', 'устройства', 'устройств'])}.`}</p>
+      <div class="plan-meta">
+        <div><span>Тариф</span><b>${free ? 'Free' : 'Premium'}</b></div>
+        <div><span>Устройств</span><b>${lic.devices}</b></div>
+        <div><span>${free ? 'Остаток' : lic.renews ? 'Продление' : 'Окончание'}</span><b>${free ? String(lic.trafficLeft).replace('.', ',') + ' ГБ' : esc(lic.date)}</b></div>
+      </div>
+    </section>
+    <div class="cards">
+      <section class="card">
+        <div class="card-head"><h2>Профиль</h2></div>
+        <div class="rows">
+          <div class="row"><span class="label">Почта</span><span class="value">${esc(S.email)}</span></div>
+          <div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>
+          <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
+        </div>
+        <button class="btn btn-danger btn-block" style="margin-top:14px" type="button" data-action="logout">Выйти</button>
+        <p class="card-note">Выход отключит туннель на этом устройстве.</p>
+      </section>
+    </div>`;
 }
 
 /* ---------------- demo ---------------- */
 
-function demoButton(action, label, selected, value = '') {
-  return `<button class="demo-chip" data-action="${action}" data-value="${value}" aria-pressed="${selected}">${label}</button>`;
-}
-
 function renderDemo() {
-  const themes = { auto: 'Системная', light: 'Светлая', dark: 'Тёмная' };
+  const states = [
+    ['disconnected', 'Отключено'], ['connecting', 'Подключение'], ['connected', 'Подключено'],
+    ['waitrecovery', 'Связь потеряна'], ['recovering', 'Переподключение'],
+    ['waitnetwork', 'Нет сети'], ['unavailable', 'Статус недоступен'], ['starting', 'Запуск'],
+  ];
+  const themes = [['auto', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная']];
   return `
-    <div class="demo-group"><span>Состояние соединения</span>
-      <div class="demo-chips">${Object.entries(STATES).map(([state, { label }]) =>
-        demoButton('demo-state', label, S.state === state, state)).join('')}</div>
+    <div class="demo-group"><span>Состояние (как в status)</span>
+      <div class="demo-chips">${states.map(([v, t]) => `<button class="demo-chip" type="button" data-action="demo-state" data-v="${v}" aria-pressed="${S.state === v}">${t}</button>`).join('')}</div>
     </div>
     <div class="demo-group"><span>Аккаунт и лицензия</span>
       <div class="demo-chips">
-        ${demoButton('demo-account', 'Вход есть', Boolean(S.email), 'in')}
-        ${demoButton('demo-account', 'Без входа', !S.email, 'out')}
-        ${demoButton('demo-license', 'Premium', S.license === 'premium', 'premium')}
-        ${demoButton('demo-license', 'Free', S.license === 'free', 'free')}
+        <button class="demo-chip" type="button" data-action="demo-account" data-v="in" aria-pressed="${!!S.email}">Вход есть</button>
+        <button class="demo-chip" type="button" data-action="demo-account" data-v="out" aria-pressed="${!S.email}">Без входа</button>
+        <button class="demo-chip" type="button" data-action="demo-license" data-v="premium" aria-pressed="${S.license.kind === 'premium'}">Premium</button>
+        <button class="demo-chip" type="button" data-action="demo-license" data-v="free" aria-pressed="${S.license.kind === 'free'}">Free</button>
       </div>
     </div>
-    <div class="demo-group"><span>Условия</span>
+    <div class="demo-group"><span>Прочее</span>
       <div class="demo-chips">
-        ${demoButton('demo-virtual', 'Виртуальная локация', Boolean(loc().virtual))}
-        ${demoButton('demo-update', 'Обновление', showUpdate())}
-        ${demoButton('demo-dns', 'Предупреждение DNS', S.dnsWarning)}
-        ${demoButton('demo-onboard', 'Первый запуск', !S.onboarded)}
+        <button class="demo-chip" type="button" data-action="demo-virtual" aria-pressed="${S.virtual}">Virtual</button>
+        <button class="demo-chip" type="button" data-action="demo-update" aria-pressed="${S.updateAvailable}">Обновление</button>
+        <button class="demo-chip" type="button" data-action="demo-dns" aria-pressed="${S.dnsWarning}">DNS-предупреждение</button>
+        <button class="demo-chip" type="button" data-action="demo-onboard" aria-pressed="${!S.onboarded}">Первый запуск</button>
       </div>
     </div>
     <div class="demo-group"><span>Тема</span>
-      <div class="demo-chips">${Object.entries(themes).map(([theme, label]) =>
-        demoButton('demo-theme', label, S.theme === theme, theme)).join('')}</div>
+      <div class="demo-chips">${themes.map(([v, t]) => `<button class="demo-chip" type="button" data-action="demo-theme" data-v="${v}" aria-pressed="${S.theme === v}">${t}</button>`).join('')}</div>
     </div>`;
 }
 
-/* ---------------- sheet and feedback ---------------- */
+/* ---------------- icons ---------------- */
 
 function icon(name, size = 18) {
   const p = {
-    power: '<path d="M12 3v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M6.2 6.6a8 8 0 1 0 11.6 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>',
-    globe: '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.6 5.4 3.6 8.5s-1.2 5.9-3.6 8.5c-2.4-2.6-3.6-5.4-3.6-8.5S9.6 6.1 12 3.5Z" stroke="currentColor" stroke-width="1.6" fill="none"/>',
-    list: '<path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
-    gear: '<circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-    user: '<circle cx="12" cy="8.5" r="3.6" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M5 19.5c.9-3.3 3.6-5 7-5s6.1 1.7 7 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/>',
-    search: '<circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-    alert: '<path d="M12 3.7 21 19.5H3L12 3.7Z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/><path d="M12 9v4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16.4" r="1" fill="currentColor"/>',
-    arrow: '<path d="M12 19V5m0 0-6 6m6-6 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+    grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.6" fill="none"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.6" fill="none"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.6" fill="none"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.6" fill="none"/>',
+    globe: '<circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M3.8 12h16.4M12 3.8c2.4 2.5 3.6 5.2 3.6 8.2s-1.2 5.7-3.6 8.2c-2.4-2.5-3.6-5.2-3.6-8.2S9.6 6.3 12 3.8Z" stroke="currentColor" stroke-width="1.3" fill="none"/>',
+    route: '<path d="M4 7h5.5a4 4 0 0 1 4 4v2a4 4 0 0 0 4 4H20" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="4" cy="7" r="1.7" fill="currentColor"/><circle cx="20" cy="17" r="1.7" fill="currentColor"/><path d="M17.5 14.5 20 17l-2.5 2.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    sliders: '<path d="M4 7h7M15 7h5M4 12h3M11 12h9M4 17h9M17 17h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="13" cy="7" r="2" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="9" cy="12" r="2" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="15" cy="17" r="2" stroke="currentColor" stroke-width="1.5" fill="none"/>',
+    user: '<circle cx="12" cy="8.5" r="3.5" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M5 19.5c.9-3.3 3.6-5 7-5s6.1 1.7 7 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/>',
+    search: '<circle cx="11" cy="11" r="6.2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="m15.5 15.5 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    alert: '<path d="M12 3.8 21 19.4H3L12 3.8Z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M12 9v4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="16.2" r=".9" fill="currentColor"/>',
+    update: '<path d="M12 19V6m0 0-5 5m5-5 5 5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 20h15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    arrow: '<path d="M5 12h14m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    power: '<path d="M12 3v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M6.4 6.8a7.8 7.8 0 1 0 11.2 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>',
+    chev: '<path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    bolt: '<path d="M13.2 2.5 5.8 13h5.2l-.6 8.5L18 10.5h-5.2l.4-8Z" fill="currentColor"/>',
   }[name] || '';
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${p}</svg>`;
 }
 
-function openSheet({ title, body, confirm, danger = false, apply }) {
-  const sheet = $('#sheet');
-  if (sheet.open) return;
-  S.sheetFocus = document.activeElement;
-  sheet.innerHTML = `<form id="sheet-form" data-action="sheet-submit">
-    <div class="sheet-handle" aria-hidden="true"></div>
-    <h2 id="sheet-title" tabindex="-1">${esc(title)}</h2>
-    ${body}
-    <div class="sheet-actions">
-      <button class="btn btn-ghost" type="button" data-action="close-sheet">Отмена</button>
-      <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" type="submit">${confirm}</button>
+/* ---------------- sheet / toast ---------------- */
+
+function openSheet({ title, body = '', confirm = 'Готово', cancel = 'Отмена', danger = false, onConfirm = null, hideCancel = false }) {
+  S.pending = onConfirm;
+  $('#sheet-root').innerHTML = `<div class="sheet-backdrop" data-action="sheet-backdrop">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <h3 id="sheet-title">${esc(title)}</h3>
+      ${body}
+      <div class="sheet-actions" style="${hideCancel ? 'grid-template-columns:1fr' : ''}">
+        ${hideCancel ? '' : `<button class="btn btn-soft btn-block" type="button" data-action="close-sheet">${esc(cancel)}</button>`}
+        <button class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-block" type="button" data-action="confirm">${esc(confirm)}</button>
+      </div>
     </div>
-  </form>`;
-  S.applySheet = apply;
-  sheet.showModal();
-  (sheet.querySelector('input:not([readonly])') || $('#sheet-title')).focus();
+  </div>`;
+  const btn = $('#sheet-root [data-action="confirm"]');
+  if (btn) btn.focus();
 }
-
-function closeSheet() {
-  const sheet = $('#sheet');
-  if (!sheet.open) return;
-  const feedback = $('#toast-root');
-  if (feedback.parentElement === sheet) {
-    feedback.replaceChildren();
-    document.body.append(feedback);
-  }
-  sheet.close();
-  sheet.innerHTML = '';
-  S.applySheet = null;
-  const previous = S.sheetFocus;
-  const focus = previous && focusKey(previous);
-  const replacement = focus && [...document.querySelectorAll('[data-action], input, summary')].find((item) => focusKey(item) === focus);
-  (previous?.isConnected ? previous : replacement || $('#view h1'))?.focus({ preventScroll: true });
-  S.sheetFocus = null;
-}
-
-function confirmation(title, message, confirm, action, danger = false) {
-  openSheet({
-    title,
-    body: `<p>${message}</p>`,
-    confirm,
-    danger,
-    apply() {
-      closeSheet();
-      action();
-    },
-  });
-}
-
-function toast(message) {
+function closeSheet() { S.pending = null; $('#sheet-root').innerHTML = ''; }
+function toast(text) {
   const root = $('#toast-root');
-  const item = document.createElement('div');
-  item.className = 'toast';
-  item.textContent = message;
-  const sheet = $('#sheet');
-  const destination = sheet.open ? sheet : document.body;
-  if (root.parentElement !== destination) destination.append(root);
-  root.replaceChildren(item);
-  clearTimeout(S.toastTimer);
-  S.toastTimer = setTimeout(() => root.replaceChildren(), 2600);
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  root.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+function copyText(text) {
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Скопировано')).catch(() => toast('Не удалось скопировать'));
+  else toast('Не удалось скопировать');
 }
 
-function applyChange() {
-  render();
-  toast('Применено');
-}
-
-async function copyLink() {
-  const input = $('#login-link');
-  try {
-    await navigator.clipboard.writeText(input.value);
-    toast('Ссылка скопирована');
-  } catch {
-    input.select();
-    if (document.execCommand('copy')) toast('Ссылка скопирована');
-    else toast('Ссылка выделена. Скопируйте её вручную');
-  }
-}
-
-/* ---------------- connection and account ---------------- */
+/* ---------------- flows ---------------- */
 
 function login() {
   openSheet({
-    title: 'Вход по ссылке',
-    body: `<div class="field">
-        <label for="login-link">Демо-ссылка на страницу авторизации</label>
-        <input id="login-link" class="mono" readonly value="${SNAP.loginLink}">
-      </div>
-      <button class="btn-quiet text-link" type="button" data-action="copy">Скопировать ссылку</button>
-      <p class="login-wait"><span class="spinner" aria-hidden="true"></span>Ожидаем подтверждения…</p>`,
+    title: 'Вход в аккаунт',
+    body: `<p>Откройте ссылку на телефоне или компьютере и подтвердите вход. Страница обновится сама.</p>
+      <div class="field"><label for="login-link">Ссылка для входа</label><input id="login-link" type="text" readonly value="https://auth.adguardaccount.com/device/8f3c-2a71"></div>
+      <button class="btn-quiet" type="button" data-action="copy" data-copy="https://auth.adguardaccount.com/device/8f3c-2a71">Скопировать ссылку</button>
+      <p class="note"><span class="spinner"></span> Ожидаем подтверждения…</p>`,
     confirm: 'Я подтвердил',
-    apply() {
+    onConfirm: () => {
+      S.email = 'demo@example.com';
       closeSheet();
-      S.email = SNAP.email;
       render();
       toast('Вход выполнен');
     },
@@ -649,366 +701,372 @@ function login() {
 }
 
 function logout() {
-  confirmation('Выйти из аккаунта?', 'Выход отключит туннель.', 'Выйти', () => {
-    cancelConnection();
-    S.email = null;
-    S.state = 'disconnected';
-    S.search = '';
-    render();
-    toast('Вы вышли из аккаунта');
-  }, true);
-}
-
-function cancelConnection() {
-  clearTimeout(S.connectionTimer);
-  S.connectionTimer = null;
-}
-
-function startConnection() {
-  cancelConnection();
-  S.state = 'connecting';
-  S.connectionTimer = setTimeout(() => {
-    S.connectionTimer = null;
-    S.state = 'connected';
-    render();
-  }, 1100);
-  render();
-}
-
-function onboarding() {
   openSheet({
-    title: 'Первое подключение',
-    body: `<div class="rows onboarding">
-      <div class="row">
-        <span class="label">Ставить маршруты в TUN по умолчанию?</span>
-        <span class="seg" role="group" aria-label="Маршруты в TUN по умолчанию">
-          <button type="button" data-action="ob-routing" data-value="auto" aria-pressed="true">Да</button>
-          <button type="button" data-action="ob-routing" data-value="none" aria-pressed="false">Нет</button>
-        </span>
-      </div>
-      <div class="row"><span class="label">Разрешить менять системный DNS?</span>
-        <button type="button" class="switch" role="switch" aria-checked="true" data-action="ob-toggle" id="ob-dns" aria-label="Разрешить менять системный DNS"></button>
-      </div>
-      <div class="row"><span class="label">Собирать отчёты о падениях и анонимную статистику?</span>
-        <button type="button" class="switch" role="switch" aria-checked="false" data-action="ob-toggle" id="ob-telemetry" aria-label="Собирать отчёты о падениях и анонимную статистику"></button>
-      </div>
-    </div>`,
-    confirm: 'Подключиться',
-    apply() {
-      S.routing = $('[data-action="ob-routing"][aria-pressed="true"]').dataset.value;
-      S.systemDns = $('#ob-dns').getAttribute('aria-checked') === 'true';
-      S.crash = S.telemetry = $('#ob-telemetry').getAttribute('aria-checked') === 'true';
-      S.onboarded = true;
+    title: 'Выйти из аккаунта?',
+    body: '<p>Туннель будет отключён. Настройки и исключения сохранятся.</p>',
+    confirm: 'Выйти',
+    danger: true,
+    onConfirm: () => {
       closeSheet();
-      startConnection();
+      S.email = null;
+      S.state = 'disconnected';
+      render();
+      toast('Вы вышли');
     },
   });
 }
 
-function vpnAction() {
-  if (S.updateTimer !== null) return;
-  if (!S.email) return login();
-  if (hasTunnel()) {
-    cancelConnection();
-    S.state = 'disconnected';
-    render();
-  } else if (!S.onboarded) {
-    onboarding();
-  } else {
-    startConnection();
-  }
+function onboarding(next) {
+  if (S.onboarded) return next();
+  openSheet({
+    title: 'Первое подключение',
+    body: `<p>Три настройки, которые CLI спрашивает при первом запуске. Их можно изменить позже.</p>
+      <div class="rows" style="margin-top:10px">
+        <div class="row"><span class="label">Маршруты в TUN по умолчанию</span>
+          <span class="seg">
+            <button type="button" data-action="ob-routing" data-v="auto" aria-pressed="${S.obRouting !== 'none'}">Да</button>
+            <button type="button" data-action="ob-routing" data-v="none" aria-pressed="${S.obRouting === 'none'}">Нет</button>
+          </span>
+        </div>
+        <div class="row"><span class="label">Разрешить менять системный DNS</span>
+          <button class="switch" type="button" role="switch" aria-checked="${S.obDns}" data-action="ob-dns" aria-label="Системный DNS"></button>
+        </div>
+        <div class="row"><span class="label">Отчёты о падениях и статистика</span>
+          <button class="switch" type="button" role="switch" aria-checked="${S.obTelemetry}" data-action="ob-telemetry" aria-label="Телеметрия"></button>
+        </div>
+      </div>`,
+    confirm: 'Подключиться',
+    onConfirm: () => {
+      S.routing = S.obRouting;
+      S.systemDns = S.obDns;
+      S.telemetry = S.obTelemetry;
+      S.crash = S.obTelemetry;
+      S.onboarded = true;
+      closeSheet();
+      doConnect();
+    },
+  });
 }
 
-function setLocation(id) {
-  S.locationId = id;
-  if (!loc().virtual) S.physicalLocationId = id;
+function connect() {
+  if (!S.email) { login(); return; }
+  if (isUp() || S.state !== 'disconnected') return;
+  onboarding(() => doConnect());
+}
+
+function doConnect() {
+  S.state = 'connecting';
+  render();
+  setTimeout(() => {
+    if (S.state !== 'connecting') return;
+    S.state = 'connected';
+    render();
+    toast('Подключено');
+  }, 1100);
+}
+
+function disconnect() {
+  const wasUp = isUp();
+  S.state = 'disconnected';
+  render();
+  toast(wasUp ? 'Отключено' : 'Отменено');
 }
 
 function selectLocation(id) {
-  if (id === S.locationId || S.updateTimer !== null) return;
-  if (!hasTunnel()) {
-    setLocation(id);
-    return applyChange();
-  }
-  confirmation('Сменить локацию?', 'Соединение будет перезапущено.', 'Сменить', () => {
-    setLocation(id);
-    S.view = 'status';
-    startConnection();
-    $('[data-action="vpn"]').focus({ preventScroll: true });
-    window.scrollTo(0, 0);
-  });
-}
-
-function changeSetting(key, value) {
-  if (S[key] === value) return;
-  if ((key === 'mode' || key === 'protocol') && hasTunnel()) {
-    if (S.updateTimer !== null) return;
-    return confirmation(key === 'mode' ? 'Сменить режим?' : 'Сменить протокол?',
-      'Соединение будет перезапущено.', 'Применить', () => {
-        S[key] = value;
-        startConnection();
-        toast('Применено');
-      });
-  }
-  S[key] = value;
-  applyChange();
-}
-
-function editText(key) {
-  const { label, note, type = 'text' } = EDIT_FIELDS[key];
+  if (!S.email) { login(); return; }
+  if (id === S.locationId) return;
+  const l = loc(id);
+  const up = isUp();
   openSheet({
-    title: label,
-    body: `<div class="field">
-      <label for="edit-value">Значение</label>
-      <input id="edit-value" type="${type}" ${type === 'number' ? 'min="0" step="1"' : ''}
-        value="${esc(settingValue(key))}" placeholder="По умолчанию">
-    </div>${note ? `<p class="note">${note}</p>` : ''}`,
-    confirm: 'Сохранить',
-    apply() {
-      const input = $('#edit-value');
-      const value = input.value.trim();
-      if (key === 'scannablePorts' && value && !value.split(',').every((port) => validPort(port.trim()))) {
-        input.setCustomValidity('Введите порты от 1 до 65535 через запятую.');
-        return input.reportValidity();
-      }
-      if (key === 'socksUser') S.socks.user = value;
-      else S[key] = value;
+    title: `Сменить локацию на ${l.city}?`,
+    body: up ? '<p>Текущее соединение будет перезапущено.</p>' : '<p>Локация применится при следующем подключении.</p>',
+    confirm: 'Сменить',
+    onConfirm: () => {
       closeSheet();
-      applyChange();
+      S.locationId = id;
+      S.virtual = !!l.virtual;
+      if (up) {
+        S.state = 'connecting'; render();
+        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
+      } else render();
+      toast('Локация изменена');
     },
   });
 }
 
-function validPort(value) {
-  return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535;
+function setMode(v) {
+  if (v === S.mode) return;
+  const up = isUp();
+  openSheet({
+    title: v === 'tun' ? 'Перейти в TUN?' : 'Перейти в SOCKS?',
+    body: `<p>${v === 'tun' ? 'Весь трафик устройства пойдёт через туннель.' : 'VPN станет локальным прокси, приложения подключаются сами.'}</p>${up ? '<p style="color:var(--faint)">Соединение будет перезапущено.</p>' : ''}`,
+    confirm: 'Сменить',
+    onConfirm: () => {
+      closeSheet();
+      S.mode = v;
+      if (up) {
+        S.state = 'connecting'; render();
+        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
+      } else render();
+      toast('Режим изменён');
+    },
+  });
+}
+
+const SETTING_LABEL = { protocol: 'Протокол', routing: 'Маршрутизация', channel: 'Канал обновлений', ipFamily: 'IP-адреса' };
+const SETTING_MAP = { protocol: PROTO, routing: ROUTING, channel: CHANNEL, ipFamily: IPFAMILY };
+function changeSetting(key, value) {
+  if (S[key] === value) return;
+  const restart = (key === 'protocol' || key === 'routing') && isUp();
+  const nextConnect = key === 'ipFamily';
+  openSheet({
+    title: `${SETTING_LABEL[key]}: ${SETTING_MAP[key][value]}?`,
+    body: nextConnect ? '<p>Применится при следующем подключении.</p>' : restart ? '<p>Соединение будет перезапущено.</p>' : '<p>Применится сразу.</p>',
+    confirm: 'Применить',
+    onConfirm: () => {
+      closeSheet();
+      S[key] = value;
+      if (restart) {
+        S.state = 'connecting'; render();
+        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
+      } else render();
+      toast('Применено');
+    },
+  });
+}
+
+const TOGGLE_LABEL = {
+  postQuantum: 'Post-quantum', systemDns: 'Системный DNS', tunUseExisting: 'Готовый TUN',
+  debug: 'Подробный лог', notifications: 'Уведомления', hints: 'Подсказки',
+  crash: 'Отчёты о падениях', telemetry: 'Анонимная статистика',
+  tcpEarlyAck: 'TCP early ACK', preresolve: 'Pre-resolve исключений',
+};
+function toggleSetting(key) {
+  const v = !S[key];
+  const restart = key === 'postQuantum' && isUp();
+  openSheet({
+    title: `${v ? 'Включить' : 'Выключить'}: ${TOGGLE_LABEL[key]}?`,
+    body: `<p>${restart ? 'Соединение будет перезапущено.' : key === 'debug' ? 'Понадобится перезапуск сервиса.' : 'Применится сразу.'}</p>`,
+    confirm: v ? 'Включить' : 'Выключить',
+    onConfirm: () => {
+      closeSheet();
+      S[key] = v;
+      if (restart) {
+        S.state = 'connecting'; render();
+        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
+      } else render();
+      toast('Применено');
+    },
+  });
+}
+
+const TEXT_LABEL = { dns: 'DNS-сервер', tunName: 'Имя TUN', boundIf: 'Исходящий интерфейс', maxQueries: 'Max queries', scannablePorts: 'Scannable ports' };
+function editText(key) {
+  const numeric = key === 'maxQueries';
+  openSheet({
+    title: TEXT_LABEL[key],
+    body: `<div class="field"><label>Значение</label><input id="edit-value" type="text" ${numeric ? 'inputmode="numeric"' : ''} value="${esc(S[key])}" placeholder="${key === 'dns' ? 'по умолчанию' : 'не задано'}"></div><p class="note">Пустое значение возвращает значение по умолчанию.</p>`,
+    confirm: 'Сохранить',
+    onConfirm: () => {
+      let v = ($('#edit-value')?.value || '').trim();
+      if (numeric) {
+        const n = parseInt(v, 10);
+        if (!(n > 0 && n < 10000)) { toast('Введите число'); return; }
+        v = n;
+      }
+      closeSheet(); S[key] = v; render(); toast('Сохранено');
+    },
+  });
 }
 
 function editSocks() {
   openSheet({
-    title: 'SOCKS-хост и порт',
-    body: `<div class="field"><label for="socks-host">Хост</label>
-      <input id="socks-host" value="${esc(S.socks.host)}" placeholder="127.0.0.1" spellcheck="false"></div>
-    <div class="field"><label for="socks-port">Порт</label>
-      <input id="socks-port" type="number" min="1" max="65535" step="1" value="${S.socks.port}" placeholder="1080"></div>`,
+    title: 'SOCKS-адрес',
+    body: `<p>К этому адресу подключаются приложения.</p>
+      <div class="field"><label>Хост</label><input id="socks-host" type="text" value="${esc(S.socks.host)}"></div>
+      <div class="field"><label>Порт</label><input id="socks-port" type="text" inputmode="numeric" value="${S.socks.port}"></div>`,
     confirm: 'Сохранить',
-    apply() {
-      S.socks.host = $('#socks-host').value.trim() || '127.0.0.1';
-      S.socks.port = $('#socks-port').valueAsNumber || 1080;
-      closeSheet();
-      applyChange();
+    onConfirm: () => {
+      const h = ($('#socks-host')?.value || '').trim();
+      const p = parseInt($('#socks-port')?.value || '', 10);
+      if (!h || !(p > 0 && p < 65536)) { toast('Проверьте хост и порт'); return; }
+      closeSheet(); S.socks.host = h; S.socks.port = p; render(); toast('Сохранено');
     },
   });
 }
 
+function editUser() {
+  openSheet({
+    title: 'Логин SOCKS',
+    body: `<div class="field"><label>Имя пользователя</label><input id="socks-user" type="text" value="${esc(S.socks.user)}"></div><p class="note">Пустое значение убирает авторизацию.</p>`,
+    confirm: 'Сохранить',
+    onConfirm: () => { closeSheet(); S.socks.user = ($('#socks-user')?.value || '').trim(); render(); toast('Сохранено'); },
+  });
+}
+
 function updateApp() {
-  if (!showUpdate()) return;
-  confirmation(`Обновить до ${SNAP.updateVersion}?`, 'Обновление прервёт соединение на несколько секунд.', 'Обновить', () => {
-    const resume = hasTunnel() && S.email;
-    cancelConnection();
-    if (resume) {
-      S.state = 'connecting';
-      S.view = 'status';
-    }
-    S.updateTimer = setTimeout(() => {
-      S.updateTimer = null;
-      S.version = SNAP.updateVersion;
+  openSheet({
+    title: `Обновить до ${SNAP.updateVersion}?`,
+    body: '<p>Обновление прервёт соединение на несколько секунд. Настройки и исключения сохранятся.</p>',
+    confirm: 'Обновить',
+    danger: true,
+    onConfirm: () => {
+      closeSheet();
       S.updateAvailable = false;
-      if (resume && S.email && S.state === 'connecting') S.state = 'connected';
-      render();
-      toast(`Обновлено до ${S.version}`);
-    }, 1400);
-    render();
-    if (resume) {
-      $('#view h1').focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    }
+      SNAP.version = SNAP.updateVersion;
+      if (S.state === 'connected') {
+        S.state = 'connecting'; render();
+        setTimeout(() => { S.state = 'connected'; render(); toast('Обновлено до ' + SNAP.updateVersion); }, 1400);
+      } else {
+        S.state = 'disconnected'; render();
+        toast('Обновлено до ' + SNAP.version);
+      }
+    },
   });
 }
 
 function checkUpdate() {
-  toast(showUpdate() ? `Доступна версия ${SNAP.updateVersion}` : 'Обновлений нет');
-}
-
-function addExclusion() {
-  const input = $('#ex-input');
-  const value = input.value.trim();
-  const rules = S.ex[S.exclusionsMode];
-  if (!value || /\s|:\/\//.test(value) || rules.includes(value)) {
-    input.setCustomValidity(rules.includes(value) ? 'Это правило уже есть в списке.' : 'Введите домен, маску или подсеть.');
-    return input.reportValidity();
+  if (SNAP.version === SNAP.updateVersion) {
+    S.updateAvailable = false;
+    render();
+    toast('Установлена последняя версия');
+    return;
   }
-  rules.push(value);
-  S.exDraft = '';
-  applyChange();
-  $('#ex-input').focus();
-}
-
-function setDemoState(state) {
-  cancelConnection();
-  if (state !== 'disconnected') S.email = SNAP.email;
-  S.state = state;
-}
-
-function showView(view) {
-  if (S.view === view) return;
-  S.view = view;
+  S.updateAvailable = true;
   render();
-  $('#view h1')?.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  toast(`Доступна версия ${SNAP.updateVersion}`);
 }
 
-/* ---------------- delegated events ---------------- */
+function exportLogs() { toast('Архив создан на устройстве'); }
 
-const ACTIONS = {
-  nav: ({ dataset }) => showView(dataset.view),
-  vpn: vpnAction,
-  login,
-  logout,
-  loc: ({ dataset }) => selectLocation(dataset.id),
-  setting: ({ dataset }) => changeSetting(dataset.key, dataset.value),
-  toggle({ dataset }) {
-    S[dataset.key] = !S[dataset.key];
-    applyChange();
-  },
-  edit: ({ dataset }) => editText(dataset.key),
-  'edit-socks': editSocks,
-  update: updateApp,
-  'check-update': checkUpdate,
-  'export-logs': () => toast('Демо · архив логов выгружен'),
-  'route-script': () => toast('Демо · скрипт маршрутов создан'),
-  'close-sheet': closeSheet,
-  copy: copyLink,
-  'ex-mode'({ dataset }) {
-    if (S.exclusionsMode === dataset.mode) return;
-    S.exclusionsMode = dataset.mode;
-    S.exDraft = '';
-    applyChange();
-  },
-  'ex-remove'({ dataset }) {
-    S.ex[S.exclusionsMode].splice(Number(dataset.i), 1);
-    applyChange();
-  },
-  'ex-clear'() {
-    confirmation('Очистить список?', 'Все правила этого режима будут удалены.', 'Очистить', () => {
-      S.ex[S.exclusionsMode].length = 0;
-      applyChange();
-      $('#ex-input').focus();
-    }, true);
-  },
-  'ob-routing'(button) {
-    document.querySelectorAll('[data-action="ob-routing"]').forEach((item) => {
-      item.setAttribute('aria-pressed', String(button === item));
+function createRoute() {
+  openSheet({
+    title: 'Создать скрипт маршрутов?',
+    body: '<p>CLI создаст файл скрипта на устройстве. Существующий скрипт будет перезаписан.</p>',
+    confirm: 'Создать',
+    onConfirm: () => { closeSheet(); toast('Скрипт создан на устройстве'); },
+  });
+}
+
+/* ---------------- events ---------------- */
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-action]');
+  if (!t) return;
+  const a = t.dataset.action;
+
+  if (a === 'nav') { S.view = t.dataset.view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (a === 'connect') return connect();
+  if (a === 'disconnect' || a === 'cancel') return disconnect();
+  if (a === 'login') return login();
+  if (a === 'logout') return logout();
+  if (a === 'update') return updateApp();
+  if (a === 'check-update') return checkUpdate();
+  if (a === 'export-logs') return exportLogs();
+  if (a === 'create-route') return createRoute();
+  if (a === 'loc') return selectLocation(t.dataset.id);
+  if (a === 'mode') return setMode(t.dataset.v);
+  if (a === 'setting') return changeSetting(t.dataset.key, t.dataset.value);
+  if (a === 'toggle') return toggleSetting(t.dataset.key);
+  if (a === 'edit-text') return editText(t.dataset.key);
+  if (a === 'edit-socks') return editSocks();
+  if (a === 'edit-user') return editUser();
+  if (a === 'theme') { S.theme = S.theme === 'auto' ? 'light' : S.theme === 'light' ? 'dark' : 'auto'; render(); return; }
+  if (a === 'ex-mode') {
+    const m = t.dataset.mode;
+    if (m === S.exclusionsMode) return;
+    openSheet({
+      title: m === 'selective' ? 'Выборочный режим?' : 'Общий режим?',
+      body: `<p>${m === 'selective' ? 'Через VPN пойдёт только список исключений.' : 'Через VPN пойдёт весь трафик, кроме списка.'}</p><p style="color:var(--faint)">У каждого режима свой список.</p>`,
+      confirm: 'Переключить',
+      onConfirm: () => { closeSheet(); S.exclusionsMode = m; render(); toast('Режим изменён'); },
     });
-  },
-  'ob-toggle'(button) {
-    button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'));
-  },
-  'demo-state'({ dataset }) {
-    setDemoState(dataset.value);
-    render();
-  },
-  'demo-account'({ dataset }) {
-    S.email = dataset.value === 'in' ? SNAP.email : null;
-    if (!S.email) setDemoState('disconnected');
-    render();
-  },
-  'demo-license'({ dataset }) {
-    S.license = dataset.value;
-    render();
-  },
-  'demo-virtual'() {
-    setLocation(loc().virtual ? S.physicalLocationId : 'ae-dxb');
-    render();
-  },
-  'demo-update'() {
-    if (S.updateTimer !== null) return;
-    S.updateAvailable = !showUpdate();
-    if (S.updateAvailable) S.version = SNAP.version;
-    render();
-  },
-  'demo-dns'() {
-    S.dnsWarning = !S.dnsWarning;
-    if (S.dnsWarning) {
-      S.systemDns = true;
-      if (!hasTunnel()) setDemoState('connected');
-    }
-    render();
-  },
-  'demo-onboard'() {
-    S.onboarded = !S.onboarded;
-    if (!S.onboarded) setDemoState('disconnected');
-    render();
-  },
-  'demo-theme'({ dataset }) {
-    S.theme = dataset.value;
-    render();
-  },
-};
+    return;
+  }
+  if (a === 'ex-add') {
+    const input = $('#ex-input');
+    const v = (input?.value || '').trim();
+    if (!v) return;
+    S.ex[S.exclusionsMode].push(v); render(); toast('Добавлено'); return;
+  }
+  if (a === 'ex-remove') {
+    S.ex[S.exclusionsMode].splice(Number(t.dataset.i), 1); render(); toast('Удалено'); return;
+  }
+  if (a === 'ex-clear') {
+    openSheet({
+      title: 'Очистить список?',
+      body: '<p>Все правила этого режима будут удалены.</p>',
+      confirm: 'Очистить',
+      danger: true,
+      onConfirm: () => { closeSheet(); S.ex[S.exclusionsMode] = []; render(); toast('Список очищен'); },
+    });
+    return;
+  }
+  if (a === 'copy') return copyText(t.dataset.copy || '');
+  if (a === 'ob-routing') {
+    S.obRouting = t.dataset.v;
+    document.querySelectorAll('[data-action="ob-routing"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S.obRouting)));
+    return;
+  }
+  if (a === 'ob-dns') { S.obDns = !S.obDns; t.setAttribute('aria-checked', String(S.obDns)); return; }
+  if (a === 'ob-telemetry') { S.obTelemetry = !S.obTelemetry; t.setAttribute('aria-checked', String(S.obTelemetry)); return; }
 
-document.addEventListener('click', (event) => {
-  const control = event.target.closest('button[data-action]');
-  if (control) ACTIONS[control.dataset.action]?.(control);
+  if (a === 'demo-state') { S.state = t.dataset.v; render(); return; }
+  if (a === 'demo-account') { S.email = t.dataset.v === 'in' ? 'demo@example.com' : null; if (!S.email) S.state = 'disconnected'; render(); return; }
+  if (a === 'demo-license') { S.license.kind = t.dataset.v; render(); return; }
+  if (a === 'demo-virtual') {
+    S.virtual = !S.virtual;
+    S.locationId = S.virtual ? 'ae-dxb' : 'de-fra';
+    render();
+    return;
+  }
+  if (a === 'demo-update') { S.updateAvailable = !S.updateAvailable; render(); return; }
+  if (a === 'demo-dns') { S.dnsWarning = !S.dnsWarning; render(); return; }
+  if (a === 'demo-onboard') { S.onboarded = !S.onboarded; render(); return; }
+  if (a === 'demo-theme') { S.theme = t.dataset.v; render(); return; }
+
+  if (a === 'sheet-backdrop') { if (e.target === t) closeSheet(); return; }
+  if (a === 'close-sheet') return closeSheet();
+  if (a === 'confirm') { const fn = S.pending; S.pending = null; if (fn) fn(); return; }
 });
 
-document.addEventListener('submit', (event) => {
-  if (event.target.dataset.action === 'ex-add') {
-    event.preventDefault();
-    addExclusion();
-  }
-  if (event.target.dataset.action === 'sheet-submit') {
-    event.preventDefault();
-    S.applySheet?.();
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'loc-search') {
+    S.search = e.target.value;
+    const q = S.search.trim().toLowerCase();
+    const list = SNAP.locations.filter((l) => l.id === 'fastest' || !q || `${l.city} ${l.country} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q));
+    const box = $('#loc-list');
+    if (box) box.innerHTML = list.length ? list.map(locRow).join('') : `<div class="empty"><b>Ничего не найдено</b><p>Проверьте страну или город.</p></div>`;
   }
 });
 
-document.addEventListener('input', ({ target }) => {
-  if (target.id === 'loc-search') {
-    S.search = target.value;
-    $('#loc-list').innerHTML = locationRows();
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeSheet();
+  if (e.key === 'Enter' && e.target.id === 'ex-input') {
+    const v = e.target.value.trim();
+    if (v) { S.ex[S.exclusionsMode].push(v); render(); toast('Добавлено'); }
   }
-  if (target.id === 'ex-input') {
-    S.exDraft = target.value;
-    target.setCustomValidity('');
-  }
-  if (target.id === 'edit-value') target.setCustomValidity('');
 });
 
-$('#sheet').addEventListener('cancel', (event) => {
-  event.preventDefault();
-  closeSheet();
-});
+S.obRouting = 'auto';
+S.obDns = true;
+S.obTelemetry = false;
 
-$('#sheet').addEventListener('click', (event) => {
-  const sheet = event.currentTarget;
-  if (event.target !== sheet) return;
-  const { left, right, top, bottom } = sheet.getBoundingClientRect();
-  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) closeSheet();
-});
-
-SYSTEM_THEME.addEventListener('change', applyTheme);
-
-function applyQuery() {
+/* Ссылка на состояние: ?view=settings&state=disconnected&theme=dark */
+(function applyQuery() {
   const q = new URLSearchParams(location.search);
-  const state = q.get('state');
-  const theme = q.get('theme');
-  const view = q.get('view');
-  if (Object.hasOwn(STATES, state)) S.state = state;
-  if (NAV.some(([id]) => id === view)) S.view = view;
-  if (['auto', 'light', 'dark'].includes(theme)) S.theme = theme;
-  if (q.get('account') === 'out') {
-    S.email = null;
-    S.state = 'disconnected';
-  }
-  if (q.get('free') === '1') S.license = 'free';
-  if (q.get('virtual') === '1') setLocation('ae-dxb');
+  const v = q.get('view');
+  if (['status', 'locations', 'exclusions', 'settings', 'account'].includes(v)) S.view = v;
+  const st = q.get('state');
+  if (['disconnected', 'connecting', 'connected', 'waitrecovery', 'recovering', 'waitnetwork', 'unavailable', 'starting'].includes(st)) S.state = st;
+  if (['auto', 'light', 'dark'].includes(q.get('theme'))) S.theme = q.get('theme');
+  if (q.get('account') === 'out') { S.email = null; S.state = 'disconnected'; }
+  if (q.get('free') === '1') S.license.kind = 'free';
+  if (q.get('virtual') === '1') { S.virtual = true; S.locationId = 'ae-dxb'; }
   if (q.get('update') === '0') S.updateAvailable = false;
   if (q.get('dns') === '1') S.dnsWarning = true;
+  if (q.get('onboard') === '1') S.onboarded = true;
   if (q.get('mode') === 'socks') S.mode = 'socks';
-  S.onboarded = q.has('onboard') ? q.get('onboard') === '1' : hasTunnel();
-}
+})();
 
-$('#nav').innerHTML = NAV.map(([id, label, image]) =>
-  `<button class="nav-item" data-action="nav" data-view="${id}">${icon(image, 20)}<span>${label}</span></button>`
-).join('');
-applyQuery();
 render();

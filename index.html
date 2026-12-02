@@ -3,30 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Интерактивный прототип локального веб-интерфейса AdGuard VPN CLI">
+  <meta name="description" content="Прототип локального веб-интерфейса AdGuard VPN CLI: статус, локации, исключения, настройки, аккаунт.">
+  <meta property="og:title" content="AdGuard VPN CLI — локальный интерфейс">
+  <meta property="og:description" content="Прототип веб-интерфейса для управления AdGuard VPN CLI с телефона.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://igrachev-ai.github.io/vpnui/screenshots/desktop-light.png">
+  <meta name="twitter:card" content="summary_large_image">
   <title>AdGuard VPN CLI — локальный интерфейс</title>
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#f8faf7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131313" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'%3E%3Cpath d='M16 1.6 3.4 6.7v9.2c0 7.2 5.2 13.5 12.6 16.2 7.4-2.7 12.6-9 12.6-16.2V6.7L16 1.6Z' fill='%2374A352'/%3E%3Cpath d='m10.4 16.8 3.8 3.8 7.6-7.6' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand">
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#" data-action="nav" data-view="status" aria-label="AdGuard VPN CLI, обзор">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 36" width="25" height="28">
+          <path d="M16 1.6 3.4 6.7v9.2c0 7.2 5.2 13.5 12.6 16.2 7.4-2.7 12.6-9 12.6-16.2V6.7L16 1.6Z" fill="currentColor"/>
+          <path d="m10.4 16.8 3.8 3.8 7.6-7.6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="brand-name">AdGuard <b>VPN</b></span>
+      <span class="brand-cli">CLI</span>
+    </a>
+    <p class="side-host">home-router · 192.168.1.1</p>
+
+    <div class="side-block">
+      <p class="side-label">Рабочее пространство</p>
+      <nav class="side-nav" id="side-nav" aria-label="Разделы"></nav>
+    </div>
+
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+
+  <div class="content">
+    <header class="topline">
+      <div class="mobile-brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2.5 4.5 5.7v5.8c0 4.3 3 8.2 7.5 9.9 4.5-1.7 7.5-5.6 7.5-9.9V5.7L12 2.5Z"/>
-            <path d="m8.5 11.9 2.3 2.3 4.7-4.7"/>
+          <svg viewBox="0 0 32 36" width="22" height="25">
+            <path d="M16 1.6 3.4 6.7v9.2c0 7.2 5.2 13.5 12.6 16.2 7.4-2.7 12.6-9 12.6-16.2V6.7L16 1.6Z" fill="currentColor"/>
+            <path d="m10.4 16.8 3.8 3.8 7.6-7.6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span>
-        <div class="brand-text">
-          <strong>AdGuard VPN CLI</strong>
-          <span>Локальный интерфейс</span>
-        </div>
+        <span class="brand-name">AdGuard <b>VPN</b></span>
+        <span class="brand-cli">CLI</span>
+      </div>
+
+      <div class="crumb">Локальный интерфейс <span>/</span> <b id="crumb-view">Обзор</b></div>
+
+      <div class="top-actions">
+        <span class="service" id="service-label"><i></i>Сервис работает</span>
+        <span class="ver mono" id="ver-label">v1.9.0</span>
+        <button class="icon-btn" type="button" data-action="theme" aria-label="Сменить тему" title="Сменить тему">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M12 4a8 8 0 0 0 0 16V4Z" fill="currentColor"/>
+          </svg>
+        </button>
       </div>
     </header>
-    <nav class="nav" id="nav" aria-label="Разделы"></nav>
+
+    <div id="page-head"></div>
+    <div class="banners" id="banners"></div>
     <main id="view"></main>
+
     <footer>
       <details class="demo">
         <summary>демо-состояния</summary>
@@ -35,8 +78,11 @@
       <p class="proto-note">Неофициальный прототип. Данные вымышлены, к реальному CLI не подключён.</p>
     </footer>
   </div>
-  <dialog class="sheet" id="sheet" aria-labelledby="sheet-title"></dialog>
-  <div id="status-live" class="sr-only" role="status"></div>
-  <div id="toast-root" class="toast-root" role="status"></div>
+</div>
+
+<nav class="nav" id="nav" aria-label="Разделы"></nav>
+
+<div id="sheet-root"></div>
+<div id="toast-root" class="toast-root" role="status"></div>
 </body>
 </html>

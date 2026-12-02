@@ -3,3 +3,7 @@
 shots/
 *.log
 .DS_Store
+
+arena/
+arena4/
+final/
