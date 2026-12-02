@@ -6,8 +6,8 @@
 const SNAP = {
   host: 'home-router',
   address: '192.168.1.1',
-  version: '1.9.0',
-  updateVersion: '1.10.0',
+  version: '1.9.3-beta.1',
+  updateVersion: '1.9.3-beta.2',
   license: {
     kind: 'premium',           // premium | free
     devices: 5,
@@ -49,32 +49,43 @@ const S = {
   routing: 'auto',             // auto | script | none
   systemDns: true,
   dns: '',                     // '' = default (AdGuard VPN)
-  socks: { host: '127.0.0.1', port: 1080, user: '' },
+  socks: { host: '127.0.0.1', port: 1080, user: '', pass: '' },
   debug: false,
   notifications: false,
   hints: true,
   telemetry: false,
   crash: false,
-  channel: 'release',          // release | beta | nightly
+  channel: 'beta',             // release | beta | nightly
   tunName: '',
   tunUseExisting: false,
   boundIf: '',
   tcpEarlyAck: true,
   preresolve: true,
   maxQueries: 50,
-  scannablePorts: '80,443',
+  scannablePorts: '',          // '' = library default
   exclusionsMode: 'general',   // general | selective
+  exViewMode: 'general',       // which list is being viewed/edited
+  exError: '',
   ex: {
     general: SNAP.exclusions.general.slice(),
     selective: SNAP.exclusions.selective.slice(),
   },
   updateAvailable: true,
   dnsWarning: false,
-  onboarded: false,
+  onboarded: true,
   virtual: false,
   search: '',
+  routeScript: false,
+  advancedOpen: false,
+  exportForce: false,
+  loginLink: 'https://auth.adguardaccount.com/device/8f3c-2a71',
   pending: null,
 };
+
+try {
+  const st = localStorage.getItem('vpnui-theme');
+  if (['auto', 'light', 'dark'].includes(st)) S.theme = st;
+} catch (e) { /* storage disabled */ }
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -84,6 +95,7 @@ const MODE = { tun: 'TUN', socks: 'SOCKS' };
 const PROTO = { auto: 'Авто', http2: 'HTTP/2', quic: 'QUIC' };
 const ROUTING = { auto: 'Авто', script: 'Скрипт', none: 'Без маршрутов' };
 const CHANNEL = { release: 'release', beta: 'beta', nightly: 'nightly' };
+const UPDATE_TARGETS = { release: '1.9.3', beta: '1.9.3-beta.2', nightly: '1.9.3-nightly.6' };
 const IPFAMILY = { auto: 'Авто', ipv4: 'IPv4', ipv6: 'IPv6' };
 
 const NAV = [
@@ -112,7 +124,131 @@ function isUp() { return ['connected', 'waitrecovery', 'recovering', 'waitnetwor
 function exCount() { return S.ex[S.exclusionsMode].length; }
 function planText() {
   const l = S.license;
-  return l.kind === 'premium' ? `Premium · до ${l.date}` : `Free · ${String(l.trafficLeft).replace('.', ',')} ГБ`;
+  if (l.kind === 'premium') return `Premium · до ${l.date}`;
+  return Number(l.trafficLeft) <= 0 ? 'Free · трафик закончился' : `Free · ${String(l.trafficLeft).replace('.', ',')} ГБ`;
+}
+
+function exLabel(mode) { return mode === 'selective' ? 'выборочный' : 'общий'; }
+function onOff(v) { return v ? 'on' : 'off'; }
+function isLoopbackHost(host) {
+  const h = String(host || '').trim().replace(/^\[|\]$/g, '').toLowerCase();
+  return h === 'localhost' || h === '::1' || h.startsWith('127.');
+}
+function validPort(p) { return Number.isInteger(p) && p > 0 && p < 65536; }
+function validTunName(v) { return /^[a-zA-Z0-9_.-]{1,15}$/.test(v); }
+function validIPv4(s) {
+  const m = String(s).match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  return !!m && m.slice(1).every((x) => Number(x) <= 255);
+}
+function isIPv6(s) {
+  const v = String(s);
+  if (!v.includes(':') || !/^[0-9a-fA-F:.]+$/.test(v)) return false;
+  try { new URL(`http://[${v}]/`); return true; } catch (e) { return false; }
+}
+function validDomain(s) {
+  const v = String(s);
+  if (!v || v.length > 253) return false;
+  return /^([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/.test(v)
+    || /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(v);
+}
+function validExclusion(raw) {
+  const s = String(raw || '').trim();
+  if (!s || /\s/.test(s)) return false;
+  if (s.startsWith('*.')) return validDomain(s.slice(2));
+  if (s.includes('/')) {
+    const [addr, mask] = s.split('/');
+    if (validIPv4(addr)) return /^\d{1,2}$/.test(mask || '') && Number(mask) <= 32;
+    if (isIPv6(addr)) return /^\d{1,3}$/.test(mask || '') && Number(mask) <= 128;
+    return false;
+  }
+  if (s.startsWith('[')) {
+    const m = s.match(/^\[([0-9a-fA-F:]+)\](?::(\d{1,5}))?$/);
+    return !!m && isIPv6(m[1]) && (!m[2] || validPort(Number(m[2])));
+  }
+  if (validIPv4(s)) return true;
+  const ipv4port = s.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/);
+  if (ipv4port) return validIPv4(ipv4port[1]) && validPort(Number(ipv4port[2]));
+  if (isIPv6(s)) return true;
+  return validDomain(s);
+}
+function splitExclusions(value) {
+  return String(value || '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+}
+function validScannablePorts(value) {
+  const v = String(value || '').trim();
+  if (!v) return true;
+  return v.split(',').every((part) => {
+    const m = part.trim().match(/^(\d{1,5})(?:-(\d{1,5}))?$/);
+    if (!m) return false;
+    const a = Number(m[1]);
+    const b = m[2] ? Number(m[2]) : a;
+    return a > 0 && a < 65536 && b >= a && b < 65536;
+  });
+}
+function sheetError(text) {
+  const el = $('#sheet-error');
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = !text;
+}
+function commitChange(apply, { restart = false, message = 'Применено' } = {}) {
+  apply();
+  if (restart && isUp()) {
+    S.state = 'connecting';
+    render();
+    setTimeout(() => {
+      if (S.state !== 'connecting') return;
+      S.state = 'connected';
+      render();
+      toast(message);
+    }, 1100);
+  } else {
+    render();
+    toast(message);
+  }
+}
+function configShowText() {
+  const socksUser = S.socks.user || '';
+  return [
+    'Current configuration:',
+    '\tData directory: /opt/adguardvpn_cli',
+    `\tMode: ${S.mode}`,
+    `\tSOCKS port: ${S.socks.port || 'not set'}`,
+    `\tSOCKS host: ${S.socks.host}`,
+    `\tSOCKS username: ${socksUser}`,
+    `\tDNS upstream: ${S.dns || 'Default (provided by AdGuard VPN)'}`,
+    `\tTunnel routing mode: ${S.routing}`,
+    `\tChange system DNS: ${onOff(S.systemDns)}`,
+    `\tCrash reporting: ${onOff(S.crash)}`,
+    `\tSend anonymized usage data: ${onOff(S.telemetry)}`,
+    `\tUpdate channel: ${S.channel}`,
+    `\tProtocol: ${S.protocol === 'auto' ? 'Default (auto)' : S.protocol}`,
+    `\tPost-quantum cryptography: ${onOff(S.postQuantum)}`,
+    `\tExclusions TCP early ACK: ${onOff(S.tcpEarlyAck)}`,
+    `\tExclusions pre-resolve: ${onOff(S.preresolve)}`,
+    `\tExclusions pre-resolve max queries: ${S.maxQueries}`,
+    `\tExclusions scannable ports: ${S.scannablePorts || 'Default'}`,
+    `\tShow hints: ${onOff(S.hints)}`,
+    `\tDebug logging: ${onOff(S.debug)}`,
+    `\tShow notifications: ${onOff(S.notifications)}`,
+    `\tOutbound interface override: ${S.boundIf || 'not set'}`,
+    `\tTUN interface name: ${S.tunName || 'not set'}`,
+    `\tUse existing TUN interface: ${onOff(S.tunUseExisting)}`,
+  ].join('\n');
+}
+function quickInfo() {
+  if (!S.email) return { cls: 'power', label: 'Войти в аккаунт' };
+  switch (S.state) {
+    case 'connected': return { cls: 'power on', label: 'Отключить VPN' };
+    case 'disconnected': return { cls: 'power', label: 'Подключиться' };
+    case 'unavailable': return { cls: 'power err', label: 'Отключить VPN' };
+    case 'connecting':
+    case 'recovering':
+    case 'starting': return { cls: 'power busy', label: 'Отменить подключение' };
+    case 'waitrecovery':
+    case 'waitnetwork': return { cls: 'power warn', label: 'Отменить подключение' };
+    default: return { cls: 'power', label: 'Подключиться' };
+  }
 }
 
 /* ---------------- map ---------------- */
@@ -127,8 +263,14 @@ function project(l) {
 
 /* ---------------- render ---------------- */
 
+function effectiveTheme() {
+  if (S.theme !== 'auto') return S.theme;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
 function render() {
-  document.documentElement.dataset.theme = S.theme;
+  document.documentElement.dataset.theme = effectiveTheme();
+  try { localStorage.setItem('vpnui-theme', S.theme); } catch (e) { /* storage disabled */ }
   renderChrome();
   $('#banners').innerHTML = renderBanners();
   $('#view').innerHTML = renderView();
@@ -137,6 +279,7 @@ function render() {
 
 function renderChrome() {
   const [eyebrow, title, lede] = VIEW_META[S.view];
+  document.title = `${title} — AdGuard VPN CLI`;
   $('#crumb-view').textContent = title;
   $('#ver-label').textContent = 'v' + SNAP.version;
   const service = $('#service-label');
@@ -144,6 +287,13 @@ function renderChrome() {
     const down = S.state === 'unavailable';
     service.classList.toggle('warn', down);
     service.innerHTML = `<i></i>${down ? 'Сервис не отвечает' : 'Сервис работает'}`;
+  }
+  const quick = $('#quick-power');
+  if (quick) {
+    const q = quickInfo();
+    quick.className = 'icon-btn ' + q.cls;
+    quick.title = q.label;
+    quick.setAttribute('aria-label', q.label);
   }
   $('#page-head').innerHTML = `<div class="page-head">
     <p class="eyebrow">${eyebrow}</p>
@@ -190,7 +340,7 @@ function sideState() {
     case 'waitrecovery': return { label: 'Связь потеряна', cls: 'warn' };
     case 'recovering': return { label: 'Переподключение', cls: 'warn' };
     case 'waitnetwork': return { label: 'Нет сети', cls: 'warn' };
-    case 'unavailable': return { label: 'Статус недоступен', cls: 'warn' };
+    case 'unavailable': return { label: 'Статус недоступен', cls: 'err' };
     case 'starting': return { label: 'Запуск', cls: 'warn' };
     default: return { label: 'Выключено', cls: 'off' };
   }
@@ -209,6 +359,7 @@ function renderBanners() {
     out.push(`<div class="banner warn">
       <span class="banner-icon">${icon('alert', 17)}</span>
       <div><strong>Системный DNS не применился.</strong> VPN работает, но DNS остался прежним.</div>
+      <button class="banner-action" type="button" data-action="dns-help">Что делать</button>
     </div>`);
   }
   return out.join('');
@@ -288,7 +439,7 @@ function renderHero() {
       </div>
     </div>
     <div class="hero-meta">
-      <div><span>Локация</span><b>${esc(l.city)}${virtual ? '<span class="vtag">Virtual</span>' : ''}</b></div>
+      <div><span>Локация</span><b>${S.email ? `${esc(l.city)}${virtual ? '<span class="vtag">Virtual</span>' : ''}` : '—'}</b></div>
       <div><span>Режим</span><b>${S.mode === 'tun' ? `TUN · ${esc(S.tunName || 'tun0')}` : `SOCKS · ${esc(S.socks.host)}:${S.socks.port}`}</b></div>
       <div><span>Протокол</span><b>${PROTO[S.protocol]}</b></div>
       <div><span>Исключения</span><b>${exCount()} · ${S.exclusionsMode === 'selective' ? 'выборочный' : 'общий'}</b></div>
@@ -299,6 +450,13 @@ function renderHero() {
 /* ---------------- status cards ---------------- */
 
 function renderLocationsCard() {
+  if (!S.email) {
+    return `<section class="card">
+      <div class="card-head"><h2>Локации</h2></div>
+      <div class="empty"><b>Вход не выполнен</b><p>Список серверов доступен после входа.</p></div>
+      <button class="btn btn-soft btn-block" type="button" data-action="login">Войти по ссылке</button>
+    </section>`;
+  }
   const rows = SNAP.locations
     .filter((x) => x.id !== 'fastest')
     .sort((a, b) => a.ping - b.ping)
@@ -320,7 +478,8 @@ function renderSessionCard() {
       <div class="row"><span class="label">IP-адреса</span><span class="value">${IPFAMILY[S.ipFamily]}</span></div>
       ${S.mode === 'tun' ? `<div class="row"><span class="label">Маршрутизация</span><span class="value">${ROUTING[S.routing]}</span></div>` : ''}
       <div class="row"><span class="label">DNS</span><span class="value">${S.dns ? esc(S.dns) : 'по умолчанию'}${S.systemDns ? ' · системный' : ''}</span></div>
-      <div class="row"><span class="label">Сервер</span><span class="value">${esc(l.city)} · ${l.ping} мс</span></div>
+      <div class="row"><span class="label">Сервер</span><span class="value">${S.email ? `${esc(l.city)} · ${l.ping} мс` : '—'}</span></div>
+      ${S.mode === 'socks' ? `<div class="row"><span class="label">Авторизация SOCKS</span><span class="value">${S.socks.user ? 'задана' : 'нет'}</span></div>` : ''}
     </div>
     <details class="cli mobile-only">
       <summary>Вывод <span class="mono">adguardvpn-cli status</span></summary>
@@ -337,6 +496,7 @@ function renderCliCard() {
 }
 
 function cliStatus() {
+  if (!S.email) return 'VPN is disconnected';
   const l = loc();
   const city = `${(l.en || l.city).toUpperCase()}${S.virtual || l.virtual ? ' (Virtual)' : ''}`;
   const run = S.mode === 'tun' ? `, running on ${S.tunName || 'tun0'}` : `, listening on ${S.socks.host}:${S.socks.port}`;
@@ -364,7 +524,7 @@ function renderPrivacyCard() {
       <div class="row"><span class="label">Post-quantum<small>устойчивость к квантовым атакам</small></span>
         <button class="switch" type="button" role="switch" aria-checked="${S.postQuantum}" data-action="toggle" data-key="postQuantum" aria-label="Post-quantum"></button>
       </div>
-      <div class="row"><span class="label">Системный DNS<small>менять DNS всего устройства</small></span>
+      <div class="row"><span class="label">Системный DNS<small>в TUN — для всего устройства</small></span>
         <button class="switch" type="button" role="switch" aria-checked="${S.systemDns}" data-action="toggle" data-key="systemDns" aria-label="Системный DNS"></button>
       </div>
       <div class="row"><span class="label">DNS</span><button class="btn-quiet mono" type="button" data-action="edit-text" data-key="dns">${esc(S.dns || 'по умолчанию')}</button></div>
@@ -386,13 +546,15 @@ function renderLicenseCard() {
   }
   const lic = S.license;
   const free = lic.kind === 'free';
+  const freeEmpty = free && Number(lic.trafficLeft) <= 0;
   return `<section class="card">
     <div class="card-head"><h2>Лицензия</h2><button class="card-link" type="button" data-action="nav" data-view="account">Аккаунт</button></div>
     <div class="rows">
+      <div class="row"><span class="label">Почта</span><span class="value truncate" title="${esc(S.email)}">${esc(S.email)}</span></div>
       <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
       <div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>
       ${free
-        ? `<div class="row"><span class="label">Осталось трафика</span><span class="value">${String(lic.trafficLeft).replace('.', ',')} из ${lic.trafficMax} ГБ</span></div>`
+        ? `<div class="row"><span class="label">Осталось трафика</span><span class="value">${freeEmpty ? '<span class="badge warn">закончился</span>' : `${String(lic.trafficLeft).replace('.', ',')} из ${lic.trafficMax} ГБ`}</span></div>`
         : `<div class="row"><span class="label">${lic.renews ? 'Продлится' : 'Действует до'}</span><span class="value">${esc(lic.date)}</span></div>`}
     </div>
   </section>`;
@@ -415,6 +577,13 @@ function locRow(l) {
 }
 
 function pageLocations() {
+  if (!S.email) {
+    return `<section class="card">
+      <div class="empty"><b>Вход не выполнен</b><p>CLI покажет локации после входа в аккаунт.</p></div>
+      <button class="btn btn-primary btn-block" type="button" data-action="login">Войти по ссылке</button>
+    </section>
+    <p class="page-note">Без аккаунта доступны настройки, исключения и обновления.</p>`;
+  }
   const q = S.search.trim().toLowerCase();
   const list = SNAP.locations.filter((l) => l.id === 'fastest' || !q || `${l.city} ${l.country} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q));
   return `<section class="card">
@@ -427,30 +596,47 @@ function pageLocations() {
 /* ---------------- exclusions ---------------- */
 
 function pageExclusions() {
-  const list = S.ex[S.exclusionsMode];
-  const selective = S.exclusionsMode === 'selective';
+  const active = S.exclusionsMode;
+  const view = S.exViewMode;
+  const list = S.ex[view];
+  const activeSelective = active === 'selective';
+  const viewSelective = view === 'selective';
   const items = list.length
     ? list.map((v, i) => `<div class="row">
-        <span class="label mono" style="font-size:11px;color:var(--text)">${esc(v)}</span>
+        <span class="label mono ex-value">${esc(v)}</span>
         <button class="btn-quiet" type="button" data-action="ex-remove" data-i="${i}">Удалить</button>
       </div>`).join('')
-    : `<div class="empty"><b>Список пуст</b><p>${selective ? 'Ни один сайт не идёт через VPN.' : 'Весь трафик идёт через VPN.'}</p></div>`;
+    : `<div class="empty"><b>Список пуст</b><p>${viewSelective ? 'Ни один сайт не идёт через VPN.' : 'Весь трафик идёт через VPN.'}</p></div>`;
   return `<section class="card">
-      <div class="card-head"><h2>Режим</h2><span class="hint">${list.length} ${plural(list.length, ['правило', 'правила', 'правил'])}</span></div>
+      <div class="card-head"><h2>Режим</h2><span class="hint">${exCount()} ${plural(exCount(), ['правило', 'правила', 'правил'])}</span></div>
       <div class="seg seg-block">
-        <button type="button" data-action="ex-mode" data-mode="general" aria-pressed="${!selective}">Общий</button>
-        <button type="button" data-action="ex-mode" data-mode="selective" aria-pressed="${selective}">Выборочный</button>
+        <button type="button" data-action="ex-mode" data-mode="general" aria-pressed="${!activeSelective}">Общий</button>
+        <button type="button" data-action="ex-mode" data-mode="selective" aria-pressed="${activeSelective}">Выборочный</button>
       </div>
-      <p class="card-note">${selective ? 'Через VPN идёт только перечисленное. Остальное — напрямую.' : 'Через VPN идёт всё, кроме перечисленного.'}</p>
+      <p class="card-note">${activeSelective ? 'Через VPN идёт только перечисленное. Остальное — напрямую.' : 'Через VPN идёт всё, кроме перечисленного.'}</p>
     </section>
     <section class="card">
-      <div class="card-head"><h2>${selective ? 'Через VPN' : 'Напрямую'}</h2>${list.length ? `<button class="card-link" type="button" data-action="ex-clear">Очистить</button>` : ''}</div>
+      <div class="card-head">
+        <h2>Список · ${viewSelective ? 'выборочный' : 'общий'}</h2>
+        ${list.length ? `<button class="card-link" type="button" data-action="ex-clear">Очистить</button>` : ''}
+      </div>
+      <div class="list-pick">
+        <span class="hint">Редактировать</span>
+        <span class="seg">
+          <button type="button" data-action="ex-view" data-mode="general" aria-pressed="${!viewSelective}">Общий</button>
+          <button type="button" data-action="ex-view" data-mode="selective" aria-pressed="${viewSelective}">Выборочный</button>
+        </span>
+        <span class="hint">${list.length} ${plural(list.length, ['правило', 'правила', 'правил'])}</span>
+        ${view !== active ? '<span class="badge neutral">неактивен</span>' : ''}
+      </div>
+      ${view !== active ? `<p class="inline-note">VPN использует ${exLabel(active)} список. Этот применится после переключения режима.</p>` : ''}
       <div class="rows">${items}</div>
       <div class="add-row">
-        <input id="ex-input" type="text" placeholder="example.com" autocomplete="off">
+        <input id="ex-input" type="text" placeholder="example.com или *.example.com" autocomplete="off" spellcheck="false" aria-label="Новое исключение">
         <button class="btn btn-soft" type="button" data-action="ex-add">Добавить</button>
       </div>
-      <p class="card-note">Домены, маски и подсети. Списки для общего и выборочного режимов хранятся отдельно.</p>
+      ${S.exError ? `<p class="form-error" id="ex-error" role="alert">${esc(S.exError)}</p>` : ''}
+      <p class="card-note">Домены, маски, IP, IP:порт и CIDR. Списки для общего и выборочного режимов хранятся отдельно. <button class="link-quiet" type="button" data-action="ex-help">Форматы и примеры</button></p>
     </section>`;
 }
 
@@ -476,32 +662,52 @@ function valueRow(label, value, action, hint) {
 }
 
 function pageSettings() {
+  const socksAuth = S.socks.user
+    ? `${S.socks.user} · пароль ${S.socks.pass ? 'задан' : 'не задан'}`
+    : 'не задана';
+  const socksNeedsAuth = !isLoopbackHost(S.socks.host) && (!S.socks.user || !S.socks.pass);
+
   const connection = `<section class="card">
       <div class="card-head"><h2>Соединение</h2></div>
       <div class="rows">
-        <div class="row"><span class="label">Режим<small>перезапустит туннель</small></span>
+        <div class="row"><span class="label">Режим<small>смена перезапустит туннель</small></span>
           <span class="seg">
             <button type="button" data-action="mode" data-v="tun" aria-pressed="${S.mode === 'tun'}">TUN</button>
             <button type="button" data-action="mode" data-v="socks" aria-pressed="${S.mode === 'socks'}">SOCKS</button>
           </span>
         </div>
-        ${segRow('Протокол', 'protocol', ['auto', 'http2', 'quic'], PROTO, 'перезапустит туннель')}
+        ${segRow('Протокол', 'protocol', ['auto', 'http2', 'quic'], PROTO, 'применится сразу')}
         ${segRow('IP-адреса', 'ipFamily', ['auto', 'ipv4', 'ipv6'], IPFAMILY, 'при подключении')}
-        ${S.mode === 'tun' ? segRow('Маршрутизация', 'routing', ['auto', 'script', 'none'], ROUTING) : ''}
-        ${switchRow('Post-quantum', 'postQuantum', 'устойчивость к квантовым атакам')}
-        ${S.mode === 'tun' ? valueRow('Имя TUN', esc(S.tunName || 'по умолчанию'), 'data-action="edit-text" data-key="tunName"') : ''}
-        ${S.mode === 'tun' ? switchRow('Готовый TUN', 'tunUseExisting', 'только Linux') : ''}
-        ${valueRow('Исходящий интерфейс', esc(S.boundIf || 'не задан'), 'data-action="edit-text" data-key="boundIf"')}
+        ${switchRow('Post-quantum', 'postQuantum', 'применится сразу')}
       </div>
     </section>`;
 
-  const network = `<section class="card">
-      <div class="card-head"><h2>Сеть</h2></div>
+  const tun = `<section class="card">
+      <div class="card-head"><h2>TUN</h2><span class="hint">${S.mode === 'tun' ? 'активен' : 'при переключении'}</span></div>
       <div class="rows">
-        ${valueRow('DNS', esc(S.dns || 'по умолчанию'), 'data-action="edit-text" data-key="dns"')}
-        ${switchRow('Системный DNS', 'systemDns', S.mode === 'tun' ? 'для всего устройства' : 'только для прокси')}
-        ${S.mode === 'socks' ? valueRow('SOCKS-адрес', `${esc(S.socks.host)}:${S.socks.port}`, 'data-action="edit-socks"') : ''}
-        ${S.mode === 'socks' ? valueRow('Логин SOCKS', esc(S.socks.user || 'не задан'), 'data-action="edit-user"') : ''}
+        ${segRow('Маршрутизация', 'routing', ['auto', 'script', 'none'], ROUTING, 'применится сразу')}
+        ${valueRow('Имя TUN', esc(S.tunName || 'по умолчанию'), 'data-action="edit-text" data-key="tunName"', 'на macOS — utunN')}
+        ${switchRow('Готовый TUN', 'tunUseExisting', 'нужно имя; только Linux')}
+        ${valueRow('Исходящий интерфейс', esc(S.boundIf || 'не задан'), 'data-action="edit-text" data-key="boundIf"')}
+      </div>
+      ${S.mode !== 'tun' ? '<p class="card-note">Параметры применятся при переключении в TUN.</p>' : ''}
+    </section>`;
+
+  const socks = `<section class="card">
+      <div class="card-head"><h2>SOCKS</h2><span class="hint">${S.mode === 'socks' ? 'активен' : 'при переключении'}</span></div>
+      <div class="rows">
+        ${valueRow('Адрес', `${esc(S.socks.host)}:${S.socks.port}`, 'data-action="edit-socks"', 'хост и порт прокси')}
+        ${valueRow('Авторизация', esc(socksAuth), 'data-action="edit-socks"')}
+      </div>
+      ${socksNeedsAuth ? `<div class="inline-warning">${icon('alert', 14)}<span>Для нелокального хоста нужны логин и пароль. <button class="link-quiet" type="button" data-action="edit-socks">Задать</button></span></div>` : ''}
+      <p class="card-note">Прокси слушает этот адрес; приложения подключаются к нему сами.</p>
+    </section>`;
+
+  const dns = `<section class="card">
+      <div class="card-head"><h2>DNS</h2></div>
+      <div class="rows">
+        ${valueRow('DNS-сервер', esc(S.dns || 'по умолчанию'), 'data-action="edit-text" data-key="dns"', 'пусто — DNS AdGuard VPN')}
+        ${switchRow('Системный DNS', 'systemDns', 'менять DNS устройства в TUN')}
       </div>
     </section>`;
 
@@ -518,31 +724,36 @@ function pageSettings() {
   const service = `<section class="card">
       <div class="card-head"><h2>Служебное</h2></div>
       <div class="rows">
-        ${switchRow('Подробный лог', 'debug', 'нужен перезапуск')}
-        ${switchRow('Уведомления', 'notifications')}
-        ${switchRow('Подсказки', 'hints')}
-        ${switchRow('Отчёты о падениях', 'crash')}
-        ${switchRow('Анонимная статистика', 'telemetry')}
-        <div class="row"><span class="label">Логи</span><button class="btn-quiet" type="button" data-action="export-logs">Выгрузить архив</button></div>
+        ${switchRow('Подробный лог', 'debug', 'подробные логи CLI')}
+        ${switchRow('Уведомления', 'notifications', 'статус соединения')}
+        ${switchRow('Подсказки', 'hints', 'после команд')}
+        ${switchRow('Отчёты о падениях', 'crash', 'отправлять разработчикам')}
+        ${switchRow('Анонимная статистика', 'telemetry', 'обезличенные события')}
+        <div class="row"><span class="label">Логи<small>архив с конфигурацией</small></span>
+          <button class="btn-quiet" type="button" data-action="export-logs">Выгрузить</button>
+        </div>
       </div>
     </section>`;
 
-  const advanced = `<details class="card advanced span-2">
-      <summary>Дополнительно</summary>
+  const advanced = `<details class="card advanced span-2" ${S.advancedOpen ? 'open' : ''}>
+      <summary>Дополнительно · исключения, маршруты, конфигурация</summary>
       <div class="advanced-body">
-        ${switchRow('TCP early ACK', 'tcpEarlyAck', 'для исключений')}
-        ${switchRow('Pre-resolve исключений', 'preresolve')}
-        ${valueRow('Max queries', String(S.maxQueries), 'data-action="edit-text" data-key="maxQueries"')}
-        ${valueRow('Scannable ports', esc(S.scannablePorts || 'не заданы'), 'data-action="edit-text" data-key="scannablePorts"')}
-        <div class="row"><span class="label">Скрипт маршрутов<small>создаётся на устройстве</small></span>
-          <button class="btn-quiet" type="button" data-action="create-route">Создать</button>
+        ${switchRow('TCP early ACK', 'tcpEarlyAck', 'перезапустит туннель')}
+        ${switchRow('Pre-resolve исключений', 'preresolve', 'перезапустит туннель')}
+        ${valueRow('Max queries', S.maxQueries === 0 ? '0 · по умолчанию' : String(S.maxQueries), 'data-action="edit-text" data-key="maxQueries"', '0 — значение по умолчанию (50)')}
+        ${valueRow('Scannable ports', esc(S.scannablePorts || 'по умолчанию'), 'data-action="edit-text" data-key="scannablePorts"', 'пусто — сбросить')}
+        <div class="row"><span class="label">Скрипт маршрутов<small>${S.routeScript ? 'создан' : 'не создан'}</small></span>
+          <button class="btn-quiet" type="button" data-action="create-route" ${S.routeScript ? 'disabled' : ''}>${S.routeScript ? 'Готово' : 'Создать'}</button>
+        </div>
+        <div class="row"><span class="label">Конфигурация<small>вывод config show</small></span>
+          <button class="btn-quiet" type="button" data-action="show-config">Показать</button>
         </div>
       </div>
     </details>`;
 
   return `<div class="settings-grid">
-    <div class="stack">${connection}${network}</div>
-    <div class="stack">${updates}${service}</div>
+    <div class="stack">${connection}${tun}${socks}</div>
+    <div class="stack">${dns}${updates}${service}</div>
     ${advanced}
   </div>`;
 }
@@ -568,24 +779,27 @@ function pageAccount() {
   }
   const lic = S.license;
   const free = lic.kind === 'free';
+  const freeEmpty = free && Number(lic.trafficLeft) <= 0;
   return `<section class="plan">
       <div class="plan-map" aria-hidden="true"><div class="map-dots"></div></div>
       <span class="badge">${free ? 'Free' : 'Premium'}</span>
-      <h2>${free ? 'Бесплатный тариф.' : 'Подписка активна.'}</h2>
-      <p>${free
+      <h2>${freeEmpty ? 'Трафик закончился.' : free ? 'Бесплатный тариф.' : 'Подписка активна.'}</h2>
+      <p>${freeEmpty
+        ? 'Скорость ограничена до следующего месяца. Premium возвращает полную скорость.'
+        : free
         ? `Осталось ${String(lic.trafficLeft).replace('.', ',')} ГБ из ${lic.trafficMax} ГБ на этот месяц.`
         : `${lic.renews ? 'Подписка продлится' : 'Подписка действует до'} ${esc(lic.date)}. Лимит — ${lic.devices} ${plural(lic.devices, ['устройство', 'устройства', 'устройств'])}.`}</p>
       <div class="plan-meta">
         <div><span>Тариф</span><b>${free ? 'Free' : 'Premium'}</b></div>
         <div><span>Устройств</span><b>${lic.devices}</b></div>
-        <div><span>${free ? 'Остаток' : lic.renews ? 'Продление' : 'Окончание'}</span><b>${free ? String(lic.trafficLeft).replace('.', ',') + ' ГБ' : esc(lic.date)}</b></div>
+        <div><span>${free ? 'Остаток' : lic.renews ? 'Продление' : 'Окончание'}</span><b>${free ? (freeEmpty ? '0 ГБ' : String(lic.trafficLeft).replace('.', ',') + ' ГБ') : esc(lic.date)}</b></div>
       </div>
     </section>
     <div class="cards">
       <section class="card">
         <div class="card-head"><h2>Профиль</h2></div>
         <div class="rows">
-          <div class="row"><span class="label">Почта</span><span class="value">${esc(S.email)}</span></div>
+          <div class="row"><span class="label">Почта</span><span class="value truncate" title="${esc(S.email)}">${esc(S.email)}</span></div>
           <div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>
           <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
         </div>
@@ -613,7 +827,8 @@ function renderDemo() {
         <button class="demo-chip" type="button" data-action="demo-account" data-v="in" aria-pressed="${!!S.email}">Вход есть</button>
         <button class="demo-chip" type="button" data-action="demo-account" data-v="out" aria-pressed="${!S.email}">Без входа</button>
         <button class="demo-chip" type="button" data-action="demo-license" data-v="premium" aria-pressed="${S.license.kind === 'premium'}">Premium</button>
-        <button class="demo-chip" type="button" data-action="demo-license" data-v="free" aria-pressed="${S.license.kind === 'free'}">Free</button>
+        <button class="demo-chip" type="button" data-action="demo-license" data-v="free" aria-pressed="${S.license.kind === 'free' && Number(S.license.trafficLeft) > 0}">Free</button>
+        <button class="demo-chip" type="button" data-action="demo-license" data-v="empty" aria-pressed="${S.license.kind === 'free' && Number(S.license.trafficLeft) <= 0}">Free без трафика</button>
       </div>
     </div>
     <div class="demo-group"><span>Прочее</span>
@@ -653,9 +868,10 @@ function icon(name, size = 18) {
 /* ---------------- sheet / toast ---------------- */
 
 function openSheet({ title, body = '', confirm = 'Готово', cancel = 'Отмена', danger = false, onConfirm = null, hideCancel = false }) {
+  S.lastFocus = document.activeElement;
   S.pending = onConfirm;
   $('#sheet-root').innerHTML = `<div class="sheet-backdrop" data-action="sheet-backdrop">
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
       <h3 id="sheet-title">${esc(title)}</h3>
       ${body}
       <div class="sheet-actions" style="${hideCancel ? 'grid-template-columns:1fr' : ''}">
@@ -664,10 +880,24 @@ function openSheet({ title, body = '', confirm = 'Готово', cancel = 'От�
       </div>
     </div>
   </div>`;
-  const btn = $('#sheet-root [data-action="confirm"]');
-  if (btn) btn.focus();
+  const sheet = $('#sheet-root .sheet');
+  const cancelBtn = $('#sheet-root [data-action="close-sheet"]');
+  const editable = $('#sheet-root input:not([readonly]):not([disabled])');
+  if (danger && cancelBtn) cancelBtn.focus();
+  else if (editable) {
+    editable.focus();
+    if (editable.select && editable.value) editable.select();
+  } else if (sheet) sheet.focus();
 }
-function closeSheet() { S.pending = null; $('#sheet-root').innerHTML = ''; }
+function closeSheet() {
+  S.pending = null;
+  $('#sheet-root').innerHTML = '';
+  const f = S.lastFocus;
+  S.lastFocus = null;
+  if (f && f !== document.body && document.contains(f) && !f.closest('#sheet-root')) {
+    try { f.focus(); } catch (e) { /* ignore */ }
+  }
+}
 function toast(text) {
   const root = $('#toast-root');
   const el = document.createElement('div');
@@ -683,13 +913,22 @@ function copyText(text) {
 
 /* ---------------- flows ---------------- */
 
-function login() {
+function newLoginLink() {
+  const part = () => Math.random().toString(16).slice(2, 6);
+  return `https://auth.adguardaccount.com/device/${part()}-${part()}`;
+}
+
+function login(forceNew = false) {
+  if (forceNew || !S.loginLink) S.loginLink = newLoginLink();
+  const link = S.loginLink;
   openSheet({
     title: 'Вход в аккаунт',
-    body: `<p>Откройте ссылку на телефоне или компьютере и подтвердите вход. Страница обновится сама.</p>
-      <div class="field"><label for="login-link">Ссылка для входа</label><input id="login-link" type="text" readonly value="https://auth.adguardaccount.com/device/8f3c-2a71"></div>
-      <button class="btn-quiet" type="button" data-action="copy" data-copy="https://auth.adguardaccount.com/device/8f3c-2a71">Скопировать ссылку</button>
-      <p class="note"><span class="spinner"></span> Ожидаем подтверждения…</p>`,
+    body: `<p>Откройте ссылку на телефоне или компьютере и подтвердите вход. Затем вернитесь сюда и нажмите «Я подтвердил».</p>
+      <div class="field"><label for="login-link">Ссылка для входа</label><input id="login-link" type="text" readonly value="${esc(link)}"></div>
+      <button class="btn-quiet" type="button" data-action="copy" data-copy="${esc(link)}">Скопировать ссылку</button>
+      <button class="btn-quiet" type="button" data-action="login-refresh">Обновить ссылку</button>
+      <p class="note"><span class="spinner"></span> Ожидание подтверждения в браузере</p>
+      <p class="note">Ссылка действует ограниченное время. Если она истекла, обновите её.</p>`,
     confirm: 'Я подтвердил',
     onConfirm: () => {
       S.email = 'demo@example.com';
@@ -698,6 +937,7 @@ function login() {
       toast('Вход выполнен');
     },
   });
+  if (forceNew) toast('Ссылка обновлена');
 }
 
 function logout() {
@@ -720,7 +960,7 @@ function onboarding(next) {
   if (S.onboarded) return next();
   openSheet({
     title: 'Первое подключение',
-    body: `<p>Три настройки, которые CLI спрашивает при первом запуске. Их можно изменить позже.</p>
+    body: `<p>Три настройки, которые CLI спрашивает при первом запуске. Их можно изменить позже в настройках.</p>
       <div class="rows" style="margin-top:10px">
         <div class="row"><span class="label">Маршруты в TUN по умолчанию</span>
           <span class="seg">
@@ -766,7 +1006,7 @@ function doConnect() {
 }
 
 function disconnect() {
-  const wasUp = isUp();
+  const wasUp = isUp() || S.state === 'connecting';
   S.state = 'disconnected';
   render();
   toast(wasUp ? 'Отключено' : 'Отменено');
@@ -787,7 +1027,7 @@ function selectLocation(id) {
       S.virtual = !!l.virtual;
       if (up) {
         S.state = 'connecting'; render();
-        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
+        setTimeout(() => { if (S.state !== 'connecting') return; S.state = 'connected'; render(); }, 1100);
       } else render();
       toast('Локация изменена');
     },
@@ -796,6 +1036,15 @@ function selectLocation(id) {
 
 function setMode(v) {
   if (v === S.mode) return;
+  if (v === 'socks' && !isLoopbackHost(S.socks.host) && (!S.socks.user || !S.socks.pass)) {
+    openSheet({
+      title: 'Сначала авторизация SOCKS',
+      body: '<p>Прокси слушает нелокальный адрес. Для него нужны логин и пароль — иначе SOCKS-режим небезопасен.</p>',
+      confirm: 'Задать авторизацию',
+      onConfirm: () => { closeSheet(); setTimeout(editSocks, 30); },
+    });
+    return;
+  }
   const up = isUp();
   openSheet({
     title: v === 'tun' ? 'Перейти в TUN?' : 'Перейти в SOCKS?',
@@ -806,7 +1055,7 @@ function setMode(v) {
       S.mode = v;
       if (up) {
         S.state = 'connecting'; render();
-        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
+        setTimeout(() => { if (S.state !== 'connecting') return; S.state = 'connected'; render(); }, 1100);
       } else render();
       toast('Режим изменён');
     },
@@ -817,19 +1066,19 @@ const SETTING_LABEL = { protocol: 'Протокол', routing: 'Маршрути
 const SETTING_MAP = { protocol: PROTO, routing: ROUTING, channel: CHANNEL, ipFamily: IPFAMILY };
 function changeSetting(key, value) {
   if (S[key] === value) return;
-  const restart = (key === 'protocol' || key === 'routing') && isUp();
   const nextConnect = key === 'ipFamily';
   openSheet({
     title: `${SETTING_LABEL[key]}: ${SETTING_MAP[key][value]}?`,
-    body: nextConnect ? '<p>Применится при следующем подключении.</p>' : restart ? '<p>Соединение будет перезапущено.</p>' : '<p>Применится сразу.</p>',
+    body: nextConnect ? '<p>Применится при следующем подключении.</p>' : '<p>Применится сразу.</p>',
     confirm: 'Применить',
     onConfirm: () => {
       closeSheet();
       S[key] = value;
-      if (restart) {
-        S.state = 'connecting'; render();
-        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
-      } else render();
+      if (key === 'channel') {
+        SNAP.updateVersion = UPDATE_TARGETS[value];
+        S.updateAvailable = SNAP.version !== SNAP.updateVersion;
+      }
+      render();
       toast('Применено');
     },
   });
@@ -841,66 +1090,128 @@ const TOGGLE_LABEL = {
   crash: 'Отчёты о падениях', telemetry: 'Анонимная статистика',
   tcpEarlyAck: 'TCP early ACK', preresolve: 'Pre-resolve исключений',
 };
-function toggleSetting(key) {
-  const v = !S[key];
-  const restart = key === 'postQuantum' && isUp();
+function openExistingTunSheet() {
   openSheet({
-    title: `${v ? 'Включить' : 'Выключить'}: ${TOGGLE_LABEL[key]}?`,
-    body: `<p>${restart ? 'Соединение будет перезапущено.' : key === 'debug' ? 'Понадобится перезапуск сервиса.' : 'Применится сразу.'}</p>`,
-    confirm: v ? 'Включить' : 'Выключить',
+    title: 'Готовый TUN',
+    body: `<p>Укажите имя существующего интерфейса. «Готовый TUN» подключится к нему вместо создания нового.</p>
+      <div class="field"><label for="edit-value">Имя интерфейса</label>
+        <input id="edit-value" type="text" value="${esc(S.tunName)}" placeholder="tun0">
+      </div>
+      <p class="form-error" id="sheet-error" role="alert" hidden></p>
+      <p class="note">До 15 символов. На macOS — только utunN, например utun9. Готовый TUN поддерживается только на Linux.</p>`,
+    confirm: 'Сохранить и включить',
     onConfirm: () => {
+      const v = ($('#edit-value')?.value || '').trim();
+      if (!v) { sheetError('Введите имя интерфейса.'); return; }
+      if (!validTunName(v)) { sheetError('Имя: до 15 символов, буквы, цифры, точка, дефис.'); return; }
       closeSheet();
-      S[key] = v;
-      if (restart) {
-        S.state = 'connecting'; render();
-        setTimeout(() => { S.state = 'connected'; render(); }, 1100);
-      } else render();
-      toast('Применено');
+      const restart = S.mode === 'tun' && isUp();
+      commitChange(() => { S.tunName = v; S.tunUseExisting = true; }, { restart, message: 'Готовый TUN включён' });
     },
   });
 }
 
-const TEXT_LABEL = { dns: 'DNS-сервер', tunName: 'Имя TUN', boundIf: 'Исходящий интерфейс', maxQueries: 'Max queries', scannablePorts: 'Scannable ports' };
-function editText(key) {
-  const numeric = key === 'maxQueries';
+function toggleSetting(key) {
+  if (key === 'tunUseExisting' && !S.tunUseExisting && !S.tunName) {
+    openSheet({
+      title: 'Сначала задайте имя TUN',
+      body: '<p>«Готовый TUN» подключается к существующему интерфейсу. Без имени CLI не знает, к какому.</p>',
+      confirm: 'Задать имя',
+      onConfirm: () => { closeSheet(); setTimeout(openExistingTunSheet, 30); },
+    });
+    return;
+  }
+  const v = !S[key];
+  const restart = (key === 'tcpEarlyAck' || key === 'preresolve' || (key === 'tunUseExisting' && S.mode === 'tun')) && isUp();
   openSheet({
-    title: TEXT_LABEL[key],
-    body: `<div class="field"><label>Значение</label><input id="edit-value" type="text" ${numeric ? 'inputmode="numeric"' : ''} value="${esc(S[key])}" placeholder="${key === 'dns' ? 'по умолчанию' : 'не задано'}"></div><p class="note">Пустое значение возвращает значение по умолчанию.</p>`,
+    title: `${v ? 'Включить' : 'Выключить'}: ${TOGGLE_LABEL[key]}?`,
+    body: `<p>${restart ? 'Соединение будет перезапущено.' : 'Применится сразу.'}</p>`,
+    confirm: v ? 'Включить' : 'Выключить',
+    onConfirm: () => {
+      closeSheet();
+      commitChange(() => { S[key] = v; }, { restart, message: 'Применено' });
+    },
+  });
+}
+
+const TEXT_CONFIG = {
+  dns: { label: 'DNS-сервер', hint: 'Пусто — DNS AdGuard VPN. Можно указать IP или адрес DNS-сервера.', placeholder: 'по умолчанию', restart: false },
+  tunName: { label: 'Имя TUN', hint: 'Пусто — имя по умолчанию. На macOS допустимо только utunN.', placeholder: 'например, tun0', restart: true },
+  boundIf: { label: 'Исходящий интерфейс', hint: 'Пусто — не переопределять. Например, eth0 или en0.', placeholder: 'не задан', restart: true },
+  maxQueries: { label: 'Max queries', hint: 'Сколько доменов исключений pre-resolve за раз. 0 — значение по умолчанию (50).', placeholder: '50', restart: true, numeric: true },
+  scannablePorts: { label: 'Scannable ports', hint: 'Порты через запятую или диапазоны. Пусто — сбросить к значению по умолчанию.', placeholder: '443,80,8080', restart: true },
+};
+function editText(key) {
+  const cfg = TEXT_CONFIG[key];
+  if (!cfg) return;
+  const restart = cfg.restart && isUp() && (key !== 'tunName' || S.mode === 'tun');
+  openSheet({
+    title: cfg.label,
+    body: `<p>${cfg.hint}</p>
+      <div class="field"><label for="edit-value">Значение</label>
+        <input id="edit-value" type="text" ${cfg.numeric ? 'inputmode="numeric"' : ''} value="${esc(S[key])}" placeholder="${cfg.placeholder}">
+      </div>
+      <button class="btn-quiet" type="button" data-action="clear-edit">Сбросить</button>
+      <p class="form-error" id="sheet-error" role="alert" hidden></p>
+      <p class="note">${restart ? 'Соединение будет перезапущено.' : key === 'tunName' && S.mode === 'socks' ? 'Применится при переключении в TUN.' : 'Применится сразу.'}</p>`,
     confirm: 'Сохранить',
     onConfirm: () => {
       let v = ($('#edit-value')?.value || '').trim();
-      if (numeric) {
-        const n = parseInt(v, 10);
-        if (!(n > 0 && n < 10000)) { toast('Введите число'); return; }
-        v = n;
+      if (key === 'maxQueries') {
+        if (!v) v = 0;
+        else {
+          const n = Number(v);
+          if (!Number.isInteger(n) || n < 0 || n > 99999) { sheetError('Введите целое число от 0.'); return; }
+          v = n;
+        }
       }
-      closeSheet(); S[key] = v; render(); toast('Сохранено');
+      if (key === 'scannablePorts') {
+        if (v && !validScannablePorts(v)) { sheetError('Порты: числа или диапазоны через запятую, до 65535.'); return; }
+      }
+      if (key === 'tunName') {
+        if (!v && S.tunUseExisting) { sheetError('Сначала выключите «Готовый TUN» или задайте имя.'); return; }
+        if (v && !validTunName(v)) { sheetError('Имя: до 15 символов, буквы, цифры, точка, дефис.'); return; }
+      }
+      if (key === 'boundIf' && v && !/^[a-zA-Z0-9_.:-]{1,32}$/.test(v)) {
+        sheetError('Имя интерфейса содержит недопустимые символы.'); return;
+      }
+      if (key === 'dns') {
+        if (v && (/\s/.test(v) || v.length > 255)) { sheetError('DNS-сервер не должен содержать пробелы.'); return; }
+        if (v.toLowerCase() === 'default') v = '';
+      }
+      closeSheet();
+      commitChange(() => { S[key] = v; }, { restart, message: 'Сохранено' });
     },
   });
 }
 
 function editSocks() {
   openSheet({
-    title: 'SOCKS-адрес',
-    body: `<p>К этому адресу подключаются приложения.</p>
-      <div class="field"><label>Хост</label><input id="socks-host" type="text" value="${esc(S.socks.host)}"></div>
-      <div class="field"><label>Порт</label><input id="socks-port" type="text" inputmode="numeric" value="${S.socks.port}"></div>`,
+    title: 'SOCKS-прокси',
+    body: `<p>Приложения подключаются к этому адресу. Для нелокального хоста нужны логин и пароль.</p>
+      <div class="field"><label for="socks-host">Хост</label><input id="socks-host" type="text" value="${esc(S.socks.host)}" autocomplete="off"></div>
+      <div class="field"><label for="socks-port">Порт</label><input id="socks-port" type="text" inputmode="numeric" value="${S.socks.port}"></div>
+      <div class="field"><label for="socks-user">Логин</label><input id="socks-user" type="text" value="${esc(S.socks.user)}" autocomplete="username"></div>
+      <div class="field"><label for="socks-pass">Пароль</label><input id="socks-pass" type="password" value="${esc(S.socks.pass)}" autocomplete="new-password"></div>
+      <button class="btn-quiet" type="button" data-action="clear-socks-fields">Очистить авторизацию</button>
+      <p class="form-error" id="sheet-error" role="alert" hidden></p>
+      <p class="note">Пустые логин и пароль отключают авторизацию. Для 127.0.0.1, localhost и ::1 она не обязательна.</p>`,
     confirm: 'Сохранить',
     onConfirm: () => {
       const h = ($('#socks-host')?.value || '').trim();
-      const p = parseInt($('#socks-port')?.value || '', 10);
-      if (!h || !(p > 0 && p < 65536)) { toast('Проверьте хост и порт'); return; }
-      closeSheet(); S.socks.host = h; S.socks.port = p; render(); toast('Сохранено');
+      const p = Number(($('#socks-port')?.value || '').trim());
+      const u = ($('#socks-user')?.value || '').trim();
+      const pw = $('#socks-pass')?.value || '';
+      if (!h || /\s/.test(h)) { sheetError('Введите хост без пробелов.'); return; }
+      if (h.includes(':') && !isIPv6(h) && !/^\[[0-9a-fA-F:]+\]$/.test(h)) { sheetError('Хост и порт задаются отдельно.'); return; }
+      if (!validPort(p)) { sheetError('Порт должен быть от 1 до 65535.'); return; }
+      if (!!u !== !!pw) { sheetError('Логин и пароль задаются вместе.'); return; }
+      if (!isLoopbackHost(h) && (!u || !pw)) { sheetError('Для нелокального хоста нужны логин и пароль.'); return; }
+      closeSheet();
+      S.socks = { host: h, port: p, user: u, pass: pw };
+      render();
+      toast('SOCKS сохранён');
     },
-  });
-}
-
-function editUser() {
-  openSheet({
-    title: 'Логин SOCKS',
-    body: `<div class="field"><label>Имя пользователя</label><input id="socks-user" type="text" value="${esc(S.socks.user)}"></div><p class="note">Пустое значение убирает авторизацию.</p>`,
-    confirm: 'Сохранить',
-    onConfirm: () => { closeSheet(); S.socks.user = ($('#socks-user')?.value || '').trim(); render(); toast('Сохранено'); },
   });
 }
 
@@ -916,7 +1227,7 @@ function updateApp() {
       SNAP.version = SNAP.updateVersion;
       if (S.state === 'connected') {
         S.state = 'connecting'; render();
-        setTimeout(() => { S.state = 'connected'; render(); toast('Обновлено до ' + SNAP.updateVersion); }, 1400);
+        setTimeout(() => { if (S.state !== 'connecting') return; S.state = 'connected'; render(); toast('Обновлено до ' + SNAP.updateVersion); }, 1400);
       } else {
         S.state = 'disconnected'; render();
         toast('Обновлено до ' + SNAP.version);
@@ -937,15 +1248,96 @@ function checkUpdate() {
   toast(`Доступна версия ${SNAP.updateVersion}`);
 }
 
-function exportLogs() { toast('Архив создан на устройстве'); }
+function exportLogs() {
+  openSheet({
+    title: 'Выгрузить логи',
+    body: `<p>CLI соберёт логи и config.txt в zip-архив. В config.txt нет пароля SOCKS.</p>
+      <div class="field"><label for="export-path">Путь</label><input id="export-path" type="text" placeholder="по умолчанию — папка данных CLI"></div>
+      <div class="row"><span class="label">Перезаписать<small>флаг --force</small></span>
+        <button class="switch" type="button" role="switch" aria-checked="${S.exportForce}" data-action="export-force" aria-label="Перезаписать архив"></button>
+      </div>
+      <p class="note">Можно указать файл или папку. Если архив уже существует, без перезаписи CLI вернёт ошибку.</p>`,
+    confirm: 'Выгрузить',
+    onConfirm: () => {
+      const path = ($('#export-path')?.value || '').trim();
+      closeSheet();
+      toast(path ? `Архив создан: ${path}` : 'Архив создан в папке данных CLI');
+    },
+  });
+}
 
 function createRoute() {
+  if (S.routeScript) return toast('Скрипт уже создан');
   openSheet({
     title: 'Создать скрипт маршрутов?',
-    body: '<p>CLI создаст файл скрипта на устройстве. Существующий скрипт будет перезаписан.</p>',
+    body: '<p>CLI создаст файл скрипта на устройстве. Для установки прав может понадобиться sudo.</p>',
     confirm: 'Создать',
-    onConfirm: () => { closeSheet(); toast('Скрипт создан на устройстве'); },
+    onConfirm: () => {
+      closeSheet();
+      S.routeScript = true;
+      render();
+      toast('Скрипт создан');
+    },
   });
+}
+
+function showConfig() {
+  openSheet({
+    title: 'Конфигурация CLI',
+    body: `<p>Вывод <span class="mono">config show</span> для текущего состояния.</p>
+      <pre class="cli-out config-out" id="config-out">${esc(configShowText())}</pre>
+      <button class="btn-quiet" type="button" data-action="copy-config">Скопировать</button>`,
+    confirm: 'Закрыть',
+    hideCancel: true,
+    onConfirm: closeSheet,
+  });
+}
+
+function dnsHelp() {
+  openSheet({
+    title: 'Системный DNS не применился',
+    body: `<p>VPN работает, но DNS-запросы могут идти мимо туннеля. Проверьте настройки DNS в системе.</p>
+      <p>CLI сохраняет готовый <span class="mono">resolv.conf</span> в папке данных. Его можно применить вручную, если в системе нет управления DNS.</p>
+      <button class="btn btn-soft btn-block" type="button" data-action="dns-settings">Открыть настройки DNS</button>`,
+    confirm: 'Понятно',
+  });
+}
+
+function exHelp() {
+  openSheet({
+    title: 'Форматы исключений',
+    body: `<p>Домен, маска, IP-адрес, IP с портом или CIDR. Несколько правил можно ввести через пробел или запятую.</p>
+      <pre class="cli-out config-out">example.com
+*.example.com
+192.168.0.0/16
+203.0.113.5:443
+[2001:db8::1]:443</pre>
+      <p>Поддомены не добавляются автоматически: укажите их явно или используйте <span class="mono">*.example.com</span>.</p>
+      <p>Схемы (https://), пути и регулярные выражения не поддерживаются.</p>`,
+    confirm: 'Понятно',
+  });
+}
+
+function addExclusions() {
+  const input = $('#ex-input');
+  if (!input) return;
+  const items = splitExclusions(input.value);
+  if (!items.length) return;
+  const list = S.ex[S.exViewMode];
+  const invalid = [];
+  const added = [];
+  for (const item of items) {
+    if (!validExclusion(item)) { invalid.push(item); continue; }
+    if (list.some((x) => x.toLowerCase() === item.toLowerCase())) continue;
+    list.push(item);
+    added.push(item);
+  }
+  S.exError = invalid.length ? `Не добавлено: ${invalid.join(', ')}. Формат: домен, *.домен, IP, IP:порт или CIDR.` : '';
+  render();
+  if (added.length) toast(`Добавлено: ${added.length}`);
+  else if (invalid.length) toast('Проверьте формат');
+  else toast('Уже в списке');
+  requestAnimationFrame(() => document.querySelector('#ex-input')?.focus());
 }
 
 /* ---------------- events ---------------- */
@@ -956,9 +1348,15 @@ document.addEventListener('click', (e) => {
   const a = t.dataset.action;
 
   if (a === 'nav') { S.view = t.dataset.view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (a === 'quick') {
+    if (!S.email) return login();
+    if (S.state === 'connected' || isUp() || S.state === 'connecting') return disconnect();
+    return connect();
+  }
   if (a === 'connect') return connect();
   if (a === 'disconnect' || a === 'cancel') return disconnect();
   if (a === 'login') return login();
+  if (a === 'login-refresh') return login(true);
   if (a === 'logout') return logout();
   if (a === 'update') return updateApp();
   if (a === 'check-update') return checkUpdate();
@@ -970,7 +1368,22 @@ document.addEventListener('click', (e) => {
   if (a === 'toggle') return toggleSetting(t.dataset.key);
   if (a === 'edit-text') return editText(t.dataset.key);
   if (a === 'edit-socks') return editSocks();
-  if (a === 'edit-user') return editUser();
+  if (a === 'show-config') return showConfig();
+  if (a === 'copy-config') return copyText($('#config-out')?.textContent || '');
+  if (a === 'dns-help') return dnsHelp();
+  if (a === 'dns-settings') { closeSheet(); S.view = 'settings'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (a === 'ex-help') return exHelp();
+  if (a === 'clear-edit') { const el = $('#edit-value'); if (el) el.value = ''; sheetError(''); return; }
+  if (a === 'clear-socks-fields') {
+    const u = $('#socks-user'); const p = $('#socks-pass');
+    if (u) u.value = ''; if (p) p.value = '';
+    sheetError(''); return;
+  }
+  if (a === 'export-force') {
+    S.exportForce = !S.exportForce;
+    t.setAttribute('aria-checked', String(S.exportForce));
+    return;
+  }
   if (a === 'theme') { S.theme = S.theme === 'auto' ? 'light' : S.theme === 'light' ? 'dark' : 'auto'; render(); return; }
   if (a === 'ex-mode') {
     const m = t.dataset.mode;
@@ -979,26 +1392,23 @@ document.addEventListener('click', (e) => {
       title: m === 'selective' ? 'Выборочный режим?' : 'Общий режим?',
       body: `<p>${m === 'selective' ? 'Через VPN пойдёт только список исключений.' : 'Через VPN пойдёт весь трафик, кроме списка.'}</p><p style="color:var(--faint)">У каждого режима свой список.</p>`,
       confirm: 'Переключить',
-      onConfirm: () => { closeSheet(); S.exclusionsMode = m; render(); toast('Режим изменён'); },
+      onConfirm: () => { closeSheet(); S.exclusionsMode = m; S.exViewMode = m; S.exError = ''; render(); toast('Режим изменён'); },
     });
     return;
   }
-  if (a === 'ex-add') {
-    const input = $('#ex-input');
-    const v = (input?.value || '').trim();
-    if (!v) return;
-    S.ex[S.exclusionsMode].push(v); render(); toast('Добавлено'); return;
-  }
+  if (a === 'ex-view') { S.exViewMode = t.dataset.mode; S.exError = ''; render(); return; }
+  if (a === 'ex-add') return addExclusions();
   if (a === 'ex-remove') {
-    S.ex[S.exclusionsMode].splice(Number(t.dataset.i), 1); render(); toast('Удалено'); return;
+    S.ex[S.exViewMode].splice(Number(t.dataset.i), 1); S.exError = ''; render(); toast('Удалено'); return;
   }
   if (a === 'ex-clear') {
+    const label = exLabel(S.exViewMode);
     openSheet({
-      title: 'Очистить список?',
-      body: '<p>Все правила этого режима будут удалены.</p>',
+      title: `Очистить ${label} список?`,
+      body: `<p>Все правила списка «${label}» будут удалены. Активный режим не изменится.</p>`,
       confirm: 'Очистить',
       danger: true,
-      onConfirm: () => { closeSheet(); S.ex[S.exclusionsMode] = []; render(); toast('Список очищен'); },
+      onConfirm: () => { closeSheet(); S.ex[S.exViewMode] = []; S.exError = ''; render(); toast('Список очищен'); },
     });
     return;
   }
@@ -1011,9 +1421,16 @@ document.addEventListener('click', (e) => {
   if (a === 'ob-dns') { S.obDns = !S.obDns; t.setAttribute('aria-checked', String(S.obDns)); return; }
   if (a === 'ob-telemetry') { S.obTelemetry = !S.obTelemetry; t.setAttribute('aria-checked', String(S.obTelemetry)); return; }
 
-  if (a === 'demo-state') { S.state = t.dataset.v; render(); return; }
+  if (a === 'demo-state') { S.state = t.dataset.v; if (!S.email && S.state !== 'disconnected') S.email = 'demo@example.com'; render(); return; }
   if (a === 'demo-account') { S.email = t.dataset.v === 'in' ? 'demo@example.com' : null; if (!S.email) S.state = 'disconnected'; render(); return; }
-  if (a === 'demo-license') { S.license.kind = t.dataset.v; render(); return; }
+  if (a === 'demo-license') {
+    const v = t.dataset.v;
+    S.license.kind = v === 'premium' ? 'premium' : 'free';
+    if (v === 'empty') S.license.trafficLeft = 0;
+    else if (v === 'free' && Number(S.license.trafficLeft) <= 0) S.license.trafficLeft = 12.4;
+    render();
+    return;
+  }
   if (a === 'demo-virtual') {
     S.virtual = !S.virtual;
     S.locationId = S.virtual ? 'ae-dxb' : 'de-fra';
@@ -1022,15 +1439,24 @@ document.addEventListener('click', (e) => {
   }
   if (a === 'demo-update') { S.updateAvailable = !S.updateAvailable; render(); return; }
   if (a === 'demo-dns') { S.dnsWarning = !S.dnsWarning; render(); return; }
-  if (a === 'demo-onboard') { S.onboarded = !S.onboarded; render(); return; }
+  if (a === 'demo-onboard') { S.onboarded = !S.onboarded; if (!S.onboarded) S.state = 'disconnected'; render(); return; }
   if (a === 'demo-theme') { S.theme = t.dataset.v; render(); return; }
 
   if (a === 'sheet-backdrop') { if (e.target === t) closeSheet(); return; }
   if (a === 'close-sheet') return closeSheet();
-  if (a === 'confirm') { const fn = S.pending; S.pending = null; if (fn) fn(); return; }
+  if (a === 'confirm') { const fn = S.pending; if (fn) fn(); return; }
 });
 
+document.addEventListener('toggle', (e) => {
+  if (e.target.matches && e.target.matches('details.advanced')) S.advancedOpen = e.target.open;
+}, true);
+
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'edit-value' || ['socks-host', 'socks-port', 'socks-user', 'socks-pass'].includes(e.target.id)) sheetError('');
+  if (e.target.id === 'ex-input' && S.exError) {
+    S.exError = '';
+    document.querySelector('#ex-error')?.remove();
+  }
   if (e.target.id === 'loc-search') {
     S.search = e.target.value;
     const q = S.search.trim().toLowerCase();
@@ -1042,15 +1468,42 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeSheet();
+  if (e.key === 'Tab' && $('#sheet-root .sheet')) {
+    const sheet = $('#sheet-root .sheet');
+    const f = [...sheet.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.offsetParent !== null);
+    if (f.length) {
+      const first = f[0];
+      const last = f[f.length - 1];
+      if (document.activeElement === sheet) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && (document.activeElement === first || !sheet.contains(document.activeElement))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !sheet.contains(document.activeElement))) {
+        e.preventDefault(); first.focus();
+      }
+    }
+  }
   if (e.key === 'Enter' && e.target.id === 'ex-input') {
-    const v = e.target.value.trim();
-    if (v) { S.ex[S.exclusionsMode].push(v); render(); toast('Добавлено'); }
+    addExclusions();
+  }
+  if (e.key === 'Enter' && ['edit-value', 'socks-host', 'socks-port', 'socks-user', 'socks-pass', 'export-path'].includes(e.target.id)) {
+    e.preventDefault();
+    $('#sheet-root [data-action="confirm"]')?.click();
   }
 });
 
 S.obRouting = 'auto';
 S.obDns = true;
 S.obTelemetry = false;
+
+const schemeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+if (schemeQuery) {
+  const onSchemeChange = () => { if (S.theme === 'auto') render(); };
+  if (schemeQuery.addEventListener) schemeQuery.addEventListener('change', onSchemeChange);
+  else if (schemeQuery.addListener) schemeQuery.addListener(onSchemeChange);
+}
 
 /* Ссылка на состояние: ?view=settings&state=disconnected&theme=dark */
 (function applyQuery() {
@@ -1062,11 +1515,16 @@ S.obTelemetry = false;
   if (['auto', 'light', 'dark'].includes(q.get('theme'))) S.theme = q.get('theme');
   if (q.get('account') === 'out') { S.email = null; S.state = 'disconnected'; }
   if (q.get('free') === '1') S.license.kind = 'free';
+  if (q.get('notraffic') === '1') { S.license.kind = 'free'; S.license.trafficLeft = 0; }
   if (q.get('virtual') === '1') { S.virtual = true; S.locationId = 'ae-dxb'; }
   if (q.get('update') === '0') S.updateAvailable = false;
   if (q.get('dns') === '1') S.dnsWarning = true;
-  if (q.get('onboard') === '1') S.onboarded = true;
+  if (q.get('onboard') === '1') { S.onboarded = false; S.state = 'disconnected'; }
   if (q.get('mode') === 'socks') S.mode = 'socks';
+  const em = q.get('exmode');
+  if (['general', 'selective'].includes(em)) { S.exclusionsMode = em; S.exViewMode = em; }
+  const ev = q.get('exview');
+  if (['general', 'selective'].includes(ev)) S.exViewMode = ev;
 })();
 
 render();
