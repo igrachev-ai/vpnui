@@ -6,15 +6,14 @@
 const SNAP = {
   host: 'home-router',
   address: '192.168.1.1',
-  version: '1.9.3-beta.1',
-  updateVersion: '1.9.3-beta.2',
+  version: '1.8.3',
+  updateVersion: '1.9.3-beta.1',
   license: {
     kind: 'premium',           // premium | free
     devices: 5,
     date: '14.03.2027',
     renews: true,
     trafficLeft: 12.4,
-    trafficMax: 50,
   },
   locations: [
     { id: 'fastest', iso: 'A', country: 'Авто', city: 'Самая быстрая', en: 'Fastest', ping: 0, virtual: false },
@@ -57,12 +56,12 @@ const S = {
   crash: false,
   channel: 'beta',             // release | beta | nightly
   tunName: '',
-  tunUseExisting: false,
   boundIf: '',
-  tcpEarlyAck: true,
+  tcpEarlyAck: false,
   preresolve: true,
-  maxQueries: 50,
+  maxQueries: 0,
   scannablePorts: '',          // '' = library default
+  configured: {},              // what the CLI has actually stored (config show)
   exclusionsMode: 'general',   // general | selective
   exViewMode: 'general',       // which list is being viewed/edited
   exError: '',
@@ -78,7 +77,7 @@ const S = {
   routeScript: false,
   advancedOpen: false,
   exportForce: false,
-  loginLink: 'https://auth.adguardaccount.com/device/8f3c-2a71',
+  loginLink: '',
   pending: null,
 };
 
@@ -95,7 +94,21 @@ const MODE = { tun: 'TUN', socks: 'SOCKS' };
 const PROTO = { auto: 'Авто', http2: 'HTTP/2', quic: 'QUIC' };
 const ROUTING = { auto: 'Авто', script: 'Скрипт', none: 'Без маршрутов' };
 const CHANNEL = { release: 'release', beta: 'beta', nightly: 'nightly' };
-const UPDATE_TARGETS = { release: '1.9.3', beta: '1.9.3-beta.2', nightly: '1.9.3-nightly.6' };
+const UPDATE_TARGETS = { release: '1.8.3', beta: '1.9.3-beta.1', nightly: '1.9.3-nightly.6' };
+function versionRank(v) {
+  const m = String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:-(\w+))?/);
+  if (!m) return [0, 0, 0, 0];
+  const channel = { release: 0, beta: 1, nightly: 2 }[m[4]] ?? 3;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), channel];
+}
+function isNewer(candidate, current) {
+  const a = versionRank(candidate);
+  const b = versionRank(current);
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return false;
+}
 const IPFAMILY = { auto: 'Авто', ipv4: 'IPv4', ipv6: 'IPv6' };
 
 const NAV = [
@@ -191,49 +204,32 @@ function sheetError(text) {
   el.textContent = text;
   el.hidden = !text;
 }
-function commitChange(apply, { restart = false, message = 'Применено' } = {}) {
-  apply();
-  if (restart && isUp()) {
-    S.state = 'connecting';
-    render();
-    setTimeout(() => {
-      if (S.state !== 'connecting') return;
-      S.state = 'connected';
-      render();
-      toast(message);
-    }, 1100);
-  } else {
-    render();
-    toast(message);
-  }
-}
 function configShowText() {
   const socksUser = S.socks.user || '';
   return [
     'Current configuration:',
     '\tData directory: /opt/adguardvpn_cli',
     `\tMode: ${S.mode}`,
-    `\tSOCKS port: ${S.socks.port || 'not set'}`,
+    `\tSOCKS port: ${S.socks.port || 1080}`,
     `\tSOCKS host: ${S.socks.host}`,
     `\tSOCKS username: ${socksUser}`,
     `\tDNS upstream: ${S.dns || 'Default (provided by AdGuard VPN)'}`,
-    `\tTunnel routing mode: ${S.routing}`,
-    `\tChange system DNS: ${onOff(S.systemDns)}`,
-    `\tCrash reporting: ${onOff(S.crash)}`,
-    `\tSend anonymized usage data: ${onOff(S.telemetry)}`,
-    `\tUpdate channel: ${S.channel}`,
-    `\tProtocol: ${S.protocol === 'auto' ? 'Default (auto)' : S.protocol}`,
-    `\tPost-quantum cryptography: ${onOff(S.postQuantum)}`,
-    `\tExclusions TCP early ACK: ${onOff(S.tcpEarlyAck)}`,
-    `\tExclusions pre-resolve: ${onOff(S.preresolve)}`,
-    `\tExclusions pre-resolve max queries: ${S.maxQueries}`,
-    `\tExclusions scannable ports: ${S.scannablePorts || 'Default'}`,
-    `\tShow hints: ${onOff(S.hints)}`,
-    `\tDebug logging: ${onOff(S.debug)}`,
-    `\tShow notifications: ${onOff(S.notifications)}`,
+    `\tTunnel routing mode: ${S.configured.routing ? S.routing : 'not set'}`,
+    `\tChange system DNS: ${S.configured.systemDns ? onOff(S.systemDns) : 'not set'}`,
+    `\tCrash reporting: ${S.configured.crash ? onOff(S.crash) : 'not set'}`,
+    `\tSend anonymized usage data: ${S.configured.telemetry ? onOff(S.telemetry) : 'not set'}`,
+    `\tUpdate channel: ${CHANNEL[S.channel].toUpperCase()}`,
+    `\tProtocol: ${S.configured.protocol ? S.protocol : 'Default (auto)'}`,
+    `\tPost-quantum cryptography: ${S.configured.postQuantum ? onOff(S.postQuantum) : 'Default (on)'}`,
+    `\tExclusions TCP early ACK: ${S.configured.tcpEarlyAck ? onOff(S.tcpEarlyAck) : 'Default (off)'}`,
+    `\tExclusions pre-resolve: ${S.configured.preresolve ? onOff(S.preresolve) : 'Default (on)'}`,
+    `\tExclusions pre-resolve max queries: ${S.configured.maxQueries ? S.maxQueries : 'Default (50)'}`,
+    `\tExclusions scannable ports: ${S.configured.scannablePorts && S.scannablePorts ? S.scannablePorts : 'Default (443,80,8080,8008,853)'}`,
+    `\tShow hints: ${S.configured.hints ? onOff(S.hints) : 'Default (on)'}`,
+    `\tDebug logging: ${S.configured.debug ? onOff(S.debug) : 'Default (off)'}`,
+    `\tShow notifications: ${S.configured.notifications ? onOff(S.notifications) : 'Default (off)'}`,
     `\tOutbound interface override: ${S.boundIf || 'not set'}`,
     `\tTUN interface name: ${S.tunName || 'not set'}`,
-    `\tUse existing TUN interface: ${onOff(S.tunUseExisting)}`,
   ].join('\n');
 }
 function quickInfo() {
@@ -244,9 +240,9 @@ function quickInfo() {
     case 'unavailable': return { cls: 'power err', label: 'Отключить VPN' };
     case 'connecting':
     case 'recovering':
-    case 'starting': return { cls: 'power busy', label: 'Отменить подключение' };
+    case 'starting': return { cls: 'power busy', label: 'Отключить VPN' };
     case 'waitrecovery':
-    case 'waitnetwork': return { cls: 'power warn', label: 'Отменить подключение' };
+    case 'waitnetwork': return { cls: 'power warn', label: 'Отключить VPN' };
     default: return { cls: 'power', label: 'Подключиться' };
   }
 }
@@ -282,12 +278,6 @@ function renderChrome() {
   document.title = `${title} — AdGuard VPN CLI`;
   $('#crumb-view').textContent = title;
   $('#ver-label').textContent = 'v' + SNAP.version;
-  const service = $('#service-label');
-  if (service) {
-    const down = S.state === 'unavailable';
-    service.classList.toggle('warn', down);
-    service.innerHTML = `<i></i>${down ? 'Сервис не отвечает' : 'Сервис работает'}`;
-  }
   const quick = $('#quick-power');
   if (quick) {
     const q = quickInfo();
@@ -348,10 +338,10 @@ function sideState() {
 
 function renderBanners() {
   const out = [];
-  if (S.updateAvailable && SNAP.version !== SNAP.updateVersion) {
+  if (S.updateAvailable && isNewer(SNAP.updateVersion, SNAP.version)) {
     out.push(`<div class="banner">
       <span class="banner-icon">${icon('update', 17)}</span>
-      <div><strong>Доступна версия ${esc(SNAP.updateVersion)}.</strong> Канал ${esc(S.channel)}. Обновление прервёт соединение на несколько секунд.</div>
+      <div><strong>Доступна версия ${esc(SNAP.updateVersion)}.</strong> Канал ${esc(S.channel)}. Обновление прервёт соединение.</div>
       <button class="banner-action" type="button" data-action="update">Обновить</button>
     </div>`);
   }
@@ -388,13 +378,13 @@ function heroCopy() {
     case 'connected':
       return { state: S.state, eyebrow: 'Соединение защищено', title: 'Вы защищены.', sub: `${city}, ${l.country} · ${l.ping} мс`, action: 'disconnect', label: 'Отключить' };
     case 'connecting':
-      return { state: S.state, eyebrow: 'Идёт подключение', title: 'Подключаемся.', sub: `Подключаемся к ${city} в режиме ${MODE[S.mode]}.`, action: 'cancel', label: 'Отменить' };
+      return { state: S.state, eyebrow: 'Идёт подключение', title: 'Подключаемся.', sub: `Подключаемся к ${city} в режиме ${MODE[S.mode]}.`, action: 'disconnect', label: 'Отключить' };
     case 'waitrecovery':
-      return { state: S.state, eyebrow: 'Связь потеряна', title: 'Связь потеряна.', sub: 'Туннель активен, но связь с сервером потеряна. Ждём восстановления.', action: 'cancel', label: 'Отменить' };
+      return { state: S.state, eyebrow: 'Связь потеряна', title: 'Связь потеряна.', sub: 'Туннель активен, но связь с сервером потеряна. Ждём восстановления.', action: 'disconnect', label: 'Отключить' };
     case 'recovering':
-      return { state: S.state, eyebrow: 'Восстановление', title: 'Переподключаемся.', sub: `Возвращаем соединение к ${city}.`, action: 'cancel', label: 'Отменить' };
+      return { state: S.state, eyebrow: 'Восстановление', title: 'Переподключаемся.', sub: `Возвращаем соединение к ${city}.`, action: 'disconnect', label: 'Отключить' };
     case 'waitnetwork':
-      return { state: S.state, eyebrow: 'Нет сети', title: 'Нет сети.', sub: 'Сеть на устройстве пропала. Туннель восстановится сам.', action: 'cancel', label: 'Отменить' };
+      return { state: S.state, eyebrow: 'Нет сети', title: 'Нет сети.', sub: 'Сеть на устройстве пропала. Туннель восстановится сам.', action: 'disconnect', label: 'Отключить' };
     case 'unavailable':
       return { state: S.state, eyebrow: 'Статус недоступен', title: 'Статус недоступен.', sub: 'VPN работает, но сервис не отвечает на запросы статуса.', action: 'disconnect', label: 'Отключить' };
     case 'starting':
@@ -496,7 +486,7 @@ function renderCliCard() {
 }
 
 function cliStatus() {
-  if (!S.email) return 'VPN is disconnected';
+  if (!S.email) return 'You are not logged in\nYou can log in by running `adguardvpn-cli login`';
   const l = loc();
   const city = `${(l.en || l.city).toUpperCase()}${S.virtual || l.virtual ? ' (Virtual)' : ''}`;
   const run = S.mode === 'tun' ? `, running on ${S.tunName || 'tun0'}` : `, listening on ${S.socks.host}:${S.socks.port}`;
@@ -552,9 +542,9 @@ function renderLicenseCard() {
     <div class="rows">
       <div class="row"><span class="label">Почта</span><span class="value truncate" title="${esc(S.email)}">${esc(S.email)}</span></div>
       <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
-      <div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>
+      ${free ? '' : `<div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>`}
       ${free
-        ? `<div class="row"><span class="label">Осталось трафика</span><span class="value">${freeEmpty ? '<span class="badge warn">закончился</span>' : `${String(lic.trafficLeft).replace('.', ',')} из ${lic.trafficMax} ГБ`}</span></div>`
+        ? `<div class="row"><span class="label">Осталось трафика</span><span class="value">${freeEmpty ? '<span class="badge warn">закончился</span>' : `${String(lic.trafficLeft).replace('.', ',')} ГБ на этот месяц`}</span></div>`
         : `<div class="row"><span class="label">${lic.renews ? 'Продлится' : 'Действует до'}</span><span class="value">${esc(lic.date)}</span></div>`}
     </div>
   </section>`;
@@ -670,27 +660,25 @@ function pageSettings() {
   const connection = `<section class="card">
       <div class="card-head"><h2>Соединение</h2></div>
       <div class="rows">
-        <div class="row"><span class="label">Режим<small>смена перезапустит туннель</small></span>
+        <div class="row"><span class="label">Режим</span>
           <span class="seg">
             <button type="button" data-action="mode" data-v="tun" aria-pressed="${S.mode === 'tun'}">TUN</button>
             <button type="button" data-action="mode" data-v="socks" aria-pressed="${S.mode === 'socks'}">SOCKS</button>
           </span>
         </div>
-        ${segRow('Протокол', 'protocol', ['auto', 'http2', 'quic'], PROTO, 'применится сразу')}
-        ${segRow('IP-адреса', 'ipFamily', ['auto', 'ipv4', 'ipv6'], IPFAMILY, 'при подключении')}
-        ${switchRow('Post-quantum', 'postQuantum', 'применится сразу')}
+        ${segRow('Протокол', 'protocol', ['auto', 'http2', 'quic'], PROTO)}
+        ${segRow('IP-адреса', 'ipFamily', ['auto', 'ipv4', 'ipv6'], IPFAMILY, 'флаг -4 / -6 при подключении; CLI не хранит')}
+        ${switchRow('Post-quantum', 'postQuantum')}
       </div>
     </section>`;
 
   const tun = `<section class="card">
       <div class="card-head"><h2>TUN</h2><span class="hint">${S.mode === 'tun' ? 'активен' : 'при переключении'}</span></div>
       <div class="rows">
-        ${segRow('Маршрутизация', 'routing', ['auto', 'script', 'none'], ROUTING, 'применится сразу')}
+        ${segRow('Маршрутизация', 'routing', ['auto', 'script', 'none'], ROUTING)}
         ${valueRow('Имя TUN', esc(S.tunName || 'по умолчанию'), 'data-action="edit-text" data-key="tunName"', 'на macOS — utunN')}
-        ${switchRow('Готовый TUN', 'tunUseExisting', 'нужно имя; только Linux')}
         ${valueRow('Исходящий интерфейс', esc(S.boundIf || 'не задан'), 'data-action="edit-text" data-key="boundIf"')}
       </div>
-      ${S.mode !== 'tun' ? '<p class="card-note">Параметры применятся при переключении в TUN.</p>' : ''}
     </section>`;
 
   const socks = `<section class="card">
@@ -738,8 +726,8 @@ function pageSettings() {
   const advanced = `<details class="card advanced span-2" ${S.advancedOpen ? 'open' : ''}>
       <summary>Дополнительно · исключения, маршруты, конфигурация</summary>
       <div class="advanced-body">
-        ${switchRow('TCP early ACK', 'tcpEarlyAck', 'перезапустит туннель')}
-        ${switchRow('Pre-resolve исключений', 'preresolve', 'перезапустит туннель')}
+        ${switchRow('TCP early ACK', 'tcpEarlyAck')}
+        ${switchRow('Pre-resolve исключений', 'preresolve')}
         ${valueRow('Max queries', S.maxQueries === 0 ? '0 · по умолчанию' : String(S.maxQueries), 'data-action="edit-text" data-key="maxQueries"', '0 — значение по умолчанию (50)')}
         ${valueRow('Scannable ports', esc(S.scannablePorts || 'по умолчанию'), 'data-action="edit-text" data-key="scannablePorts"', 'пусто — сбросить')}
         <div class="row"><span class="label">Скрипт маршрутов<small>${S.routeScript ? 'создан' : 'не создан'}</small></span>
@@ -767,12 +755,12 @@ function pageAccount() {
         <span class="badge neutral">Нет входа</span>
         <h2>Войдите в аккаунт.</h2>
         <p>Аккаунт нужен для списка локаций, лицензии и подключения к VPN.</p>
-        <div class="plan-meta"><div><span>Вход</span><b>по ссылке</b></div><div><span>Код</span><b>не требуется</b></div></div>
+        <div class="plan-meta"><div><span>Вход</span><b>по ссылке</b></div><div><span>Код</span><b>в ссылке</b></div></div>
       </section>
       <div class="cards">
         <section class="card">
           <div class="card-head"><h2>Вход</h2></div>
-          <p class="card-note" style="margin-top:0">CLI печатает ссылку и ждёт подтверждения в браузере. Введите её на телефоне или компьютере.</p>
+          <p class="card-note" style="margin-top:0">CLI печатает ссылку и ждёт подтверждения в браузере. Откройте её на телефоне или компьютере — код уже внутри ссылки.</p>
           <button class="btn btn-primary btn-block" style="margin-top:12px" type="button" data-action="login">Войти по ссылке</button>
         </section>
       </div>`;
@@ -787,11 +775,11 @@ function pageAccount() {
       <p>${freeEmpty
         ? 'Скорость ограничена до следующего месяца. Premium возвращает полную скорость.'
         : free
-        ? `Осталось ${String(lic.trafficLeft).replace('.', ',')} ГБ из ${lic.trafficMax} ГБ на этот месяц.`
+        ? `Осталось ${String(lic.trafficLeft).replace('.', ',')} ГБ на этот месяц.`
         : `${lic.renews ? 'Подписка продлится' : 'Подписка действует до'} ${esc(lic.date)}. Лимит — ${lic.devices} ${plural(lic.devices, ['устройство', 'устройства', 'устройств'])}.`}</p>
       <div class="plan-meta">
         <div><span>Тариф</span><b>${free ? 'Free' : 'Premium'}</b></div>
-        <div><span>Устройств</span><b>${lic.devices}</b></div>
+        ${free ? '' : `<div><span>Устройств</span><b>${lic.devices}</b></div>`}
         <div><span>${free ? 'Остаток' : lic.renews ? 'Продление' : 'Окончание'}</span><b>${free ? (freeEmpty ? '0 ГБ' : String(lic.trafficLeft).replace('.', ',') + ' ГБ') : esc(lic.date)}</b></div>
       </div>
     </section>
@@ -800,7 +788,7 @@ function pageAccount() {
         <div class="card-head"><h2>Профиль</h2></div>
         <div class="rows">
           <div class="row"><span class="label">Почта</span><span class="value truncate" title="${esc(S.email)}">${esc(S.email)}</span></div>
-          <div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>
+          ${free ? '' : `<div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>`}
           <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
         </div>
         <button class="btn btn-danger btn-block" style="margin-top:14px" type="button" data-action="logout">Выйти</button>
@@ -868,7 +856,8 @@ function icon(name, size = 18) {
 
 /* ---------------- sheet / toast ---------------- */
 
-function openSheet({ title, body = '', confirm = 'Готово', cancel = 'Отмена', danger = false, onConfirm = null, hideCancel = false }) {
+let loginTimer = null;
+function openSheet({ title, body = '', confirm = 'Готово', cancel = 'Отмена', danger = false, confirmClass = '', onConfirm = null, hideCancel = false }) {
   S.lastFocus = document.activeElement;
   S.pending = onConfirm;
   $('#sheet-root').innerHTML = `<div class="sheet-backdrop" data-action="sheet-backdrop">
@@ -877,7 +866,7 @@ function openSheet({ title, body = '', confirm = 'Готово', cancel = 'От�
       ${body}
       <div class="sheet-actions" style="${hideCancel ? 'grid-template-columns:1fr' : ''}">
         ${hideCancel ? '' : `<button class="btn btn-soft btn-block" type="button" data-action="close-sheet">${esc(cancel)}</button>`}
-        <button class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-block" type="button" data-action="confirm">${esc(confirm)}</button>
+        <button class="btn ${confirmClass || (danger ? 'btn-danger' : 'btn-primary')} btn-block" type="button" data-action="confirm">${esc(confirm)}</button>
       </div>
     </div>
   </div>`;
@@ -891,6 +880,7 @@ function openSheet({ title, body = '', confirm = 'Готово', cancel = 'От�
   } else if (sheet) sheet.focus();
 }
 function closeSheet() {
+  if (loginTimer) { clearTimeout(loginTimer); loginTimer = null; }
   S.pending = null;
   $('#sheet-root').innerHTML = '';
   const f = S.lastFocus;
@@ -915,30 +905,37 @@ function copyText(text) {
 /* ---------------- flows ---------------- */
 
 function newLoginLink() {
-  const part = () => Math.random().toString(16).slice(2, 6);
-  return `https://auth.adguardaccount.com/device/${part()}-${part()}`;
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const part = () => Array.from({ length: 4 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+  return `https://auth.adguard.io/device_code?user_code=${part()}-${part()}`;
 }
 
-function login(forceNew = false) {
-  if (forceNew || !S.loginLink) S.loginLink = newLoginLink();
+function login() {
+  S.loginLink = newLoginLink();
   const link = S.loginLink;
   openSheet({
     title: 'Вход в аккаунт',
-    body: `<p>Откройте ссылку на телефоне или компьютере и подтвердите вход. Затем вернитесь сюда и нажмите «Я подтвердил».</p>
+    body: `<p>CLI напечатал ссылку и ждёт подтверждения в браузере. Откройте её на телефоне или компьютере.</p>
       <div class="field"><label for="login-link">Ссылка для входа</label><input id="login-link" type="text" readonly value="${esc(link)}"></div>
+      <button class="btn-quiet" type="button" data-action="open-link" data-href="${esc(link)}">Открыть в браузере</button>
       <button class="btn-quiet" type="button" data-action="copy" data-copy="${esc(link)}">Скопировать ссылку</button>
-      <button class="btn-quiet" type="button" data-action="login-refresh">Обновить ссылку</button>
-      <p class="note"><span class="spinner"></span> Ожидание подтверждения в браузере</p>
-      <p class="note">Ссылка действует ограниченное время. Если она истекла, обновите её.</p>`,
-    confirm: 'Я подтвердил',
-    onConfirm: () => {
-      S.email = 'demo@example.com';
-      closeSheet();
-      render();
-      toast('Вход выполнен');
-    },
+      <p class="note"><span class="spinner"></span> Ожидание подтверждения. CLI проверяет вход сам — нажимать ничего не нужно.</p>
+      <p class="note">Ссылка действует 1799 секунд. Новую ссылку даёт повторный запуск входа.</p>`,
+    confirm: 'Отменить',
+    confirmClass: 'btn-soft',
+    hideCancel: true,
+    onConfirm: closeSheet,
   });
-  if (forceNew) toast('Ссылка обновлена');
+  loginTimer = setTimeout(completeLogin, 12000);
+}
+
+function completeLogin() {
+  loginTimer = null;
+  if (!document.querySelector('#sheet-root .sheet')) return;
+  S.email = 'demo@example.com';
+  closeSheet();
+  render();
+  toast('Вход выполнен');
 }
 
 function logout() {
@@ -982,6 +979,10 @@ function onboarding(next) {
       S.systemDns = S.obDns;
       S.telemetry = S.obTelemetry;
       S.crash = S.obTelemetry;
+      S.configured.routing = true;
+      S.configured.systemDns = true;
+      S.configured.telemetry = true;
+      S.configured.crash = true;
       S.onboarded = true;
       closeSheet();
       doConnect();
@@ -1049,7 +1050,7 @@ function setMode(v) {
   const up = isUp();
   openSheet({
     title: v === 'tun' ? 'Перейти в TUN?' : 'Перейти в SOCKS?',
-    body: `<p>${v === 'tun' ? 'Весь трафик устройства пойдёт через туннель.' : 'VPN станет локальным прокси, приложения подключаются сами.'}</p>${up ? '<p style="color:var(--faint)">Соединение будет перезапущено.</p>' : ''}`,
+    body: `<p>${v === 'tun' ? 'Весь трафик устройства пойдёт через туннель.' : 'VPN станет локальным прокси, приложения подключаются сами.'}</p>`,
     confirm: 'Сменить',
     onConfirm: () => {
       closeSheet();
@@ -1067,17 +1068,21 @@ const SETTING_LABEL = { protocol: 'Протокол', routing: 'Маршрути
 const SETTING_MAP = { protocol: PROTO, routing: ROUTING, channel: CHANNEL, ipFamily: IPFAMILY };
 function changeSetting(key, value) {
   if (S[key] === value) return;
-  const nextConnect = key === 'ipFamily';
+  const command = { protocol: 'set-protocol', routing: 'set-tun-routing-mode', channel: 'set-update-channel' }[key];
+  const body = key === 'ipFamily'
+    ? '<p>CLI получит флаг <span class="mono">-4</span> или <span class="mono">-6</span> при следующем подключении. Сам выбор CLI не хранит.</p>'
+    : `<p>CLI сохранит значение командой <span class="mono">config ${command}</span>.</p>`;
   openSheet({
     title: `${SETTING_LABEL[key]}: ${SETTING_MAP[key][value]}?`,
-    body: nextConnect ? '<p>Применится при следующем подключении.</p>' : '<p>Применится сразу.</p>',
+    body,
     confirm: 'Применить',
     onConfirm: () => {
       closeSheet();
       S[key] = value;
+      S.configured[key] = true;
       if (key === 'channel') {
         SNAP.updateVersion = UPDATE_TARGETS[value];
-        S.updateAvailable = SNAP.version !== SNAP.updateVersion;
+        S.updateAvailable = isNewer(SNAP.updateVersion, SNAP.version);
       }
       render();
       toast('Применено');
@@ -1086,66 +1091,43 @@ function changeSetting(key, value) {
 }
 
 const TOGGLE_LABEL = {
-  postQuantum: 'Post-quantum', systemDns: 'Системный DNS', tunUseExisting: 'Готовый TUN',
+  postQuantum: 'Post-quantum', systemDns: 'Системный DNS',
   debug: 'Подробный лог', notifications: 'Уведомления', hints: 'Подсказки',
   crash: 'Отчёты о падениях', telemetry: 'Анонимная статистика',
   tcpEarlyAck: 'TCP early ACK', preresolve: 'Pre-resolve исключений',
 };
-function openExistingTunSheet() {
-  openSheet({
-    title: 'Готовый TUN',
-    body: `<p>Укажите имя существующего интерфейса. «Готовый TUN» подключится к нему вместо создания нового.</p>
-      <div class="field"><label for="edit-value">Имя интерфейса</label>
-        <input id="edit-value" type="text" value="${esc(S.tunName)}" placeholder="tun0">
-      </div>
-      <p class="form-error" id="sheet-error" role="alert" hidden></p>
-      <p class="note">До 15 символов. На macOS — только utunN, например utun9. Готовый TUN поддерживается только на Linux.</p>`,
-    confirm: 'Сохранить и включить',
-    onConfirm: () => {
-      const v = ($('#edit-value')?.value || '').trim();
-      if (!v) { sheetError('Введите имя интерфейса.'); return; }
-      if (!validTunName(v)) { sheetError('Имя: до 15 символов, буквы, цифры, точка, дефис.'); return; }
-      closeSheet();
-      const restart = S.mode === 'tun' && isUp();
-      commitChange(() => { S.tunName = v; S.tunUseExisting = true; }, { restart, message: 'Готовый TUN включён' });
-    },
-  });
-}
-
+const TOGGLE_COMMAND = {
+  postQuantum: 'set-post-quantum', systemDns: 'set-change-system-dns',
+  debug: 'set-debug-logging', notifications: 'set-show-notifications', hints: 'set-show-hints',
+  crash: 'set-crash-reporting', telemetry: 'set-telemetry',
+  tcpEarlyAck: 'set-exclusions-tcp-early-ack', preresolve: 'set-exclusions-preresolve',
+};
 function toggleSetting(key) {
-  if (key === 'tunUseExisting' && !S.tunUseExisting && !S.tunName) {
-    openSheet({
-      title: 'Сначала задайте имя TUN',
-      body: '<p>«Готовый TUN» подключается к существующему интерфейсу. Без имени CLI не знает, к какому.</p>',
-      confirm: 'Задать имя',
-      onConfirm: () => { closeSheet(); setTimeout(openExistingTunSheet, 30); },
-    });
-    return;
-  }
   const v = !S[key];
-  const restart = (key === 'tcpEarlyAck' || key === 'preresolve' || (key === 'tunUseExisting' && S.mode === 'tun')) && isUp();
   openSheet({
     title: `${v ? 'Включить' : 'Выключить'}: ${TOGGLE_LABEL[key]}?`,
-    body: `<p>${restart ? 'Соединение будет перезапущено.' : 'Применится сразу.'}</p>`,
+    body: `<p>CLI сохранит значение командой <span class="mono">config ${TOGGLE_COMMAND[key]}</span>.</p>`,
     confirm: v ? 'Включить' : 'Выключить',
     onConfirm: () => {
       closeSheet();
-      commitChange(() => { S[key] = v; }, { restart, message: 'Применено' });
+      S[key] = v;
+      S.configured[key] = true;
+      render();
+      toast('Применено');
     },
   });
 }
 
 const TEXT_CONFIG = {
-  dns: { label: 'DNS-сервер', hint: 'Пусто — DNS AdGuard VPN. Можно указать IP или адрес DNS-сервера.', placeholder: 'по умолчанию', restart: false },
-  tunName: { label: 'Имя TUN', hint: 'Пусто — имя по умолчанию. На macOS допустимо только utunN.', placeholder: 'например, tun0', restart: true },
-  boundIf: { label: 'Исходящий интерфейс', hint: 'Пусто — не переопределять. Например, eth0 или en0.', placeholder: 'не задан', restart: true },
-  maxQueries: { label: 'Max queries', hint: 'Сколько доменов исключений pre-resolve за раз. 0 — значение по умолчанию (50).', placeholder: '50', restart: true, numeric: true },
-  scannablePorts: { label: 'Scannable ports', hint: 'Порты через запятую или диапазоны. Пусто — сбросить к значению по умолчанию.', placeholder: '443,80,8080', restart: true },
+  dns: { label: 'DNS-сервер', hint: 'Пусто — DNS AdGuard VPN. Можно указать IP или адрес DNS-сервера.', placeholder: 'по умолчанию' },
+  tunName: { label: 'Имя TUN', hint: 'Пусто — имя по умолчанию. На macOS допустимо только utunN.', placeholder: 'например, tun0' },
+  boundIf: { label: 'Исходящий интерфейс', hint: 'Пусто — не переопределять. Например, eth0 или en0.', placeholder: 'не задан' },
+  maxQueries: { label: 'Max queries', hint: 'Сколько доменов исключений pre-resolve за раз. 0 — значение по умолчанию (50).', placeholder: '50', numeric: true },
+  scannablePorts: { label: 'Scannable ports', hint: 'Порты через запятую или диапазоны. Пусто — сбросить к значению по умолчанию.', placeholder: '443,80,8080' },
 };
 function editText(key) {
   const cfg = TEXT_CONFIG[key];
   if (!cfg) return;
-  const restart = cfg.restart && isUp() && (key !== 'tunName' || S.mode === 'tun');
   openSheet({
     title: cfg.label,
     body: `<p>${cfg.hint}</p>
@@ -1153,8 +1135,7 @@ function editText(key) {
         <input id="edit-value" type="text" ${cfg.numeric ? 'inputmode="numeric"' : ''} value="${esc(S[key])}" placeholder="${cfg.placeholder}">
       </div>
       <button class="btn-quiet" type="button" data-action="clear-edit">Сбросить</button>
-      <p class="form-error" id="sheet-error" role="alert" hidden></p>
-      <p class="note">${restart ? 'Соединение будет перезапущено.' : key === 'tunName' && S.mode === 'socks' ? 'Применится при переключении в TUN.' : 'Применится сразу.'}</p>`,
+      <p class="form-error" id="sheet-error" role="alert" hidden></p>`,
     confirm: 'Сохранить',
     onConfirm: () => {
       let v = ($('#edit-value')?.value || '').trim();
@@ -1170,7 +1151,6 @@ function editText(key) {
         if (v && !validScannablePorts(v)) { sheetError('Порты: числа или диапазоны через запятую, до 65535.'); return; }
       }
       if (key === 'tunName') {
-        if (!v && S.tunUseExisting) { sheetError('Сначала выключите «Готовый TUN» или задайте имя.'); return; }
         if (v && !validTunName(v)) { sheetError('Имя: до 15 символов, буквы, цифры, точка, дефис.'); return; }
       }
       if (key === 'boundIf' && v && !/^[a-zA-Z0-9_.:-]{1,32}$/.test(v)) {
@@ -1181,7 +1161,10 @@ function editText(key) {
         if (v.toLowerCase() === 'default') v = '';
       }
       closeSheet();
-      commitChange(() => { S[key] = v; }, { restart, message: 'Сохранено' });
+      S[key] = v;
+      S.configured[key] = true;
+      render();
+      toast('Сохранено');
     },
   });
 }
@@ -1219,7 +1202,7 @@ function editSocks() {
 function updateApp() {
   openSheet({
     title: `Обновить до ${SNAP.updateVersion}?`,
-    body: '<p>Обновление прервёт соединение на несколько секунд. Настройки и исключения сохранятся.</p>',
+    body: '<p>CLI предупреждает: обновление прервёт соединение.</p>',
     confirm: 'Обновить',
     danger: true,
     onConfirm: () => {
@@ -1238,7 +1221,7 @@ function updateApp() {
 }
 
 function checkUpdate() {
-  if (SNAP.version === SNAP.updateVersion) {
+  if (!isNewer(SNAP.updateVersion, SNAP.version)) {
     S.updateAvailable = false;
     render();
     toast('Установлена последняя версия');
@@ -1355,9 +1338,9 @@ document.addEventListener('click', (e) => {
     return connect();
   }
   if (a === 'connect') return connect();
-  if (a === 'disconnect' || a === 'cancel') return disconnect();
+  if (a === 'disconnect') return disconnect();
   if (a === 'login') return login();
-  if (a === 'login-refresh') return login(true);
+  if (a === 'open-link') { window.open(t.dataset.href, '_blank', 'noopener'); return; }
   if (a === 'logout') return logout();
   if (a === 'update') return updateApp();
   if (a === 'check-update') return checkUpdate();
