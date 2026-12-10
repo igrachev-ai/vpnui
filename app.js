@@ -10,9 +10,9 @@ const SNAP = {
   updateVersion: '1.9.3-beta.1',
   license: {
     kind: 'premium',           // premium | free
-    devices: 5,
+    devices: 10,
     date: '14.03.2027',
-    renews: true,
+    renews: false,
     trafficLeft: 12.4,
   },
   locations: [
@@ -661,6 +661,7 @@ function renderLicenseCard() {
     <div class="rows">
       <div class="row"><span class="label">Почта</span><span class="value truncate" title="${esc(S.email)}">${esc(S.email)}</span></div>
       <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
+      <div class="row"><span class="label">Устройства</span><span class="value">до ${lic.devices} одновременно</span></div>
       ${free
         ? `<div class="row"><span class="label">Осталось трафика</span><span class="value">${freeEmpty ? '<span class="badge warn">закончился</span>' : `${String(lic.trafficLeft).replace('.', ',')} ГБ на этот месяц`}</span></div>`
         : `<div class="row"><span class="label">${lic.renews ? 'Продлится' : 'Действует до'}</span><span class="value">${esc(lic.date)}</span></div>`}
@@ -925,6 +926,7 @@ function pageAccount() {
         : `${lic.renews ? 'Подписка продлится' : 'Подписка действует до'} ${esc(lic.date)}`}</p>
       <div class="plan-meta">
         <div><span>Тариф</span><b>${free ? 'Free' : 'Premium'}</b></div>
+        <div><span>Устройства</span><b>до ${lic.devices} одновременно</b></div>
         <div><span>${free ? 'Остаток' : lic.renews ? 'Продление' : 'Окончание'}</span><b>${free ? (freeEmpty ? '0 ГБ' : String(lic.trafficLeft).replace('.', ',') + ' ГБ') : esc(lic.date)}</b></div>
       </div>
     </section>
