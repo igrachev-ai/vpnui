@@ -17,16 +17,88 @@ const SNAP = {
   },
   locations: [
     { id: 'fastest', iso: 'A', country: 'Авто', city: 'Самая быстрая', en: 'Fastest', ping: 0, virtual: false },
-    { id: 'de-fra', iso: 'DE', country: 'Германия', city: 'Франкфурт', en: 'Frankfurt', ping: 48, virtual: false, lat: 50.11, lon: 8.68 },
-    { id: 'nl-ams', iso: 'NL', country: 'Нидерланды', city: 'Амстердам', en: 'Amsterdam', ping: 42, virtual: false, lat: 52.37, lon: 4.9 },
-    { id: 'fi-hel', iso: 'FI', country: 'Финляндия', city: 'Хельсинки', en: 'Helsinki', ping: 55, virtual: false, lat: 60.17, lon: 24.94 },
-    { id: 'pl-waw', iso: 'PL', country: 'Польша', city: 'Варшава', en: 'Warsaw', ping: 61, virtual: false, lat: 52.23, lon: 21.01 },
-    { id: 'tr-ist', iso: 'TR', country: 'Турция', city: 'Стамбул', en: 'Istanbul', ping: 74, virtual: false, lat: 41.01, lon: 28.98 },
-    { id: 'kz-ala', iso: 'KZ', country: 'Казахстан', city: 'Алматы', en: 'Almaty', ping: 89, virtual: false, lat: 43.24, lon: 76.89 },
-    { id: 'ae-dxb', iso: 'AE', country: 'ОАЭ', city: 'Дубай', en: 'Dubai', ping: 96, virtual: true, lat: 25.2, lon: 55.27 },
-    { id: 'us-nyc', iso: 'US', country: 'США', city: 'Нью-Йорк', en: 'New York', ping: 128, virtual: false, lat: 40.71, lon: -74.01 },
-    { id: 'jp-tyo', iso: 'JP', country: 'Япония', city: 'Токио', en: 'Tokyo', ping: 164, virtual: false, lat: 35.68, lon: 139.65 },
-    { id: 'sg-sin', iso: 'SG', country: 'Сингапур', city: 'Сингапур', en: 'Singapore', ping: 178, virtual: false, lat: 1.35, lon: 103.82 },
+    { id: 'ae-dxb', iso: 'AE', country: 'ОАЭ', city: 'Дубай', en: 'Dubai', ecn: 'United Arab Emirates', ping: 130, virtual: false },
+    { id: 'ar-bue', iso: 'AR', country: 'Аргентина', city: 'Буэнос-Айрес', en: 'Buenos Aires', ecn: 'Argentina', ping: 195, virtual: false },
+    { id: 'at-vie', iso: 'AT', country: 'Австрия', city: 'Вена', en: 'Vienna', ecn: 'Austria', ping: 66, virtual: false },
+    { id: 'au-syd', iso: 'AU', country: 'Австралия', city: 'Сидней', en: 'Sydney', ecn: 'Australia', ping: 215, virtual: false },
+    { id: 'be-bru', iso: 'BE', country: 'Бельгия', city: 'Брюссель', en: 'Brussels', ecn: 'Belgium', ping: 62, virtual: false },
+    { id: 'bg-sof', iso: 'BG', country: 'Болгария', city: 'София', en: 'Sofia', ecn: 'Bulgaria', ping: 72, virtual: false },
+    { id: 'br-gru', iso: 'BR', country: 'Бразилия', city: 'Сан-Паулу', en: 'Sao Paulo', ecn: 'Brazil', ping: 185, virtual: false },
+    { id: 'ca-van', iso: 'CA', country: 'Канада', city: 'Ванкувер', en: 'Vancouver', ecn: 'Canada', ping: 165, virtual: false },
+    { id: 'ca-mtl', iso: 'CA', country: 'Канада', city: 'Монреаль', en: 'Montreal', ecn: 'Canada', ping: 132, virtual: false },
+    { id: 'ca-tor', iso: 'CA', country: 'Канада', city: 'Торонто', en: 'Toronto', ecn: 'Canada', ping: 135, virtual: false },
+    { id: 'ch-zrh', iso: 'CH', country: 'Швейцария', city: 'Цюрих', en: 'Zurich', ecn: 'Switzerland', ping: 70, virtual: false },
+    { id: 'cl-scl', iso: 'CL', country: 'Чили', city: 'Сантьяго', en: 'Santiago', ecn: 'Chile', ping: 200, virtual: false },
+    { id: 'cn-pek', iso: 'CN', country: 'Китай', city: 'Пекин', en: 'Beijing', ecn: 'China', ping: 160, virtual: false },
+    { id: 'co-bog', iso: 'CO', country: 'Колумбия', city: 'Богота', en: 'Bogota', ecn: 'Colombia', ping: 155, virtual: false },
+    { id: 'cy-nic', iso: 'CY', country: 'Кипр', city: 'Никосия', en: 'Nicosia', ecn: 'Cyprus', ping: 105, virtual: false },
+    { id: 'cz-prg', iso: 'CZ', country: 'Чехия', city: 'Прага', en: 'Prague', ecn: 'Czechia', ping: 60, virtual: false },
+    { id: 'de-fra', iso: 'DE', country: 'Германия', city: 'Франкфурт', en: 'Frankfurt', ecn: 'Germany', ping: 55, virtual: false },
+    { id: 'de-ber', iso: 'DE', country: 'Германия', city: 'Берлин', en: 'Berlin', ecn: 'Germany', ping: 50, virtual: false },
+    { id: 'dk-cph', iso: 'DK', country: 'Дания', city: 'Копенгаген', en: 'Copenhagen', ecn: 'Denmark', ping: 64, virtual: false },
+    { id: 'ee-tll', iso: 'EE', country: 'Эстония', city: 'Таллин', en: 'Tallinn', ecn: 'Estonia', ping: 34, virtual: false },
+    { id: 'eg-cai', iso: 'EG', country: 'Египет', city: 'Каир', en: 'Cairo', ecn: 'Egypt', ping: 110, virtual: false },
+    { id: 'es-bcn', iso: 'ES', country: 'Испания', city: 'Барселона', en: 'Barcelona', ecn: 'Spain', ping: 92, virtual: false },
+    { id: 'es-mad', iso: 'ES', country: 'Испания', city: 'Мадрид', en: 'Madrid', ecn: 'Spain', ping: 95, virtual: false },
+    { id: 'fi-hel', iso: 'FI', country: 'Финляндия', city: 'Хельсинки', en: 'Helsinki', ecn: 'Finland', ping: 40, virtual: false },
+    { id: 'fr-par', iso: 'FR', country: 'Франция', city: 'Париж', en: 'Paris', ecn: 'France', ping: 80, virtual: false },
+    { id: 'fr-mrs', iso: 'FR', country: 'Франция', city: 'Марсель', en: 'Marseille', ecn: 'France', ping: 88, virtual: false },
+    { id: 'gb-lon', iso: 'GB', country: 'Великобритания', city: 'Лондон', en: 'London', ecn: 'United Kingdom', ping: 78, virtual: false },
+    { id: 'gb-man', iso: 'GB', country: 'Великобритания', city: 'Манчестер', en: 'Manchester', ecn: 'United Kingdom', ping: 82, virtual: false },
+    { id: 'gr-ath', iso: 'GR', country: 'Греция', city: 'Афины', en: 'Athens', ecn: 'Greece', ping: 92, virtual: false },
+    { id: 'hk-hkg', iso: 'HK', country: 'Гонконг', city: 'Гонконг', en: 'Hong Kong', ecn: 'Hong Kong', ping: 150, virtual: false },
+    { id: 'hr-zag', iso: 'HR', country: 'Хорватия', city: 'Загреб', en: 'Zagreb', ecn: 'Croatia', ping: 78, virtual: false },
+    { id: 'hu-bud', iso: 'HU', country: 'Венгрия', city: 'Будапешт', en: 'Budapest', ecn: 'Hungary', ping: 70, virtual: false },
+    { id: 'id-jkt', iso: 'ID', country: 'Индонезия', city: 'Джакарта', en: 'Jakarta', ecn: 'Indonesia', ping: 170, virtual: false },
+    { id: 'ie-dub', iso: 'IE', country: 'Ирландия', city: 'Дублин', en: 'Dublin', ecn: 'Ireland', ping: 85, virtual: false },
+    { id: 'il-tlv', iso: 'IL', country: 'Израиль', city: 'Тель-Авив', en: 'Tel Aviv', ecn: 'Israel', ping: 98, virtual: false },
+    { id: 'in-bom', iso: 'IN', country: 'Индия', city: 'Мумбаи', en: 'Mumbai', ecn: 'India', ping: 175, virtual: true },
+    { id: 'is-rey', iso: 'IS', country: 'Исландия', city: 'Рейкьявик', en: 'Reykjavik', ecn: 'Iceland', ping: 95, virtual: false },
+    { id: 'it-pmo', iso: 'IT', country: 'Италия', city: 'Палермо', en: 'Palermo', ecn: 'Italy', ping: 90, virtual: false },
+    { id: 'it-rome', iso: 'IT', country: 'Италия', city: 'Рим', en: 'Rome', ecn: 'Italy', ping: 85, virtual: false },
+    { id: 'it-mil', iso: 'IT', country: 'Италия', city: 'Милан', en: 'Milan', ecn: 'Italy', ping: 82, virtual: false },
+    { id: 'jp-tyo', iso: 'JP', country: 'Япония', city: 'Токио', en: 'Tokyo', ecn: 'Japan', ping: 175, virtual: false },
+    { id: 'kh-pnh', iso: 'KH', country: 'Камбоджа', city: 'Пномпень', en: 'Phnom Penh', ecn: 'Cambodia', ping: 170, virtual: false },
+    { id: 'kr-icn', iso: 'KR', country: 'Южная Корея', city: 'Сеул', en: 'Seoul', ecn: 'South Korea', ping: 165, virtual: false },
+    { id: 'kz-ala', iso: 'KZ', country: 'Казахстан', city: 'Алматы', en: 'Almaty', ecn: 'Kazakhstan', ping: 115, virtual: false },
+    { id: 'lt-vno', iso: 'LT', country: 'Литва', city: 'Вильнюс', en: 'Vilnius', ecn: 'Lithuania', ping: 44, virtual: false },
+    { id: 'lu-lux', iso: 'LU', country: 'Люксембург', city: 'Люксембург', en: 'Luxembourg', ecn: 'Luxembourg', ping: 64, virtual: false },
+    { id: 'lv-rix', iso: 'LV', country: 'Латвия', city: 'Рига', en: 'Riga', ecn: 'Latvia', ping: 42, virtual: false },
+    { id: 'md-kiv', iso: 'MD', country: 'Молдова', city: 'Кишинёв', en: 'Chisinau', ecn: 'Moldova', ping: 58, virtual: false },
+    { id: 'mx-mex', iso: 'MX', country: 'Мексика', city: 'Мехико', en: 'Mexico City', ecn: 'Mexico', ping: 165, virtual: false },
+    { id: 'nl-ams', iso: 'NL', country: 'Нидерланды', city: 'Амстердам', en: 'Amsterdam', ecn: 'Netherlands', ping: 58, virtual: false },
+    { id: 'no-osl', iso: 'NO', country: 'Норвегия', city: 'Осло', en: 'Oslo', ecn: 'Norway', ping: 68, virtual: false },
+    { id: 'np-ktm', iso: 'NP', country: 'Непал', city: 'Катманду', en: 'Kathmandu', ecn: 'Nepal', ping: 185, virtual: false },
+    { id: 'nz-akl', iso: 'NZ', country: 'Новая Зеландия', city: 'Окленд', en: 'Auckland', ecn: 'New Zealand', ping: 230, virtual: false },
+    { id: 'pe-lim', iso: 'PE', country: 'Перу', city: 'Лима', en: 'Lima', ecn: 'Peru', ping: 190, virtual: false },
+    { id: 'ph-mnl', iso: 'PH', country: 'Филиппины', city: 'Манила', en: 'Manila', ecn: 'Philippines', ping: 175, virtual: false },
+    { id: 'pl-waw', iso: 'PL', country: 'Польша', city: 'Варшава', en: 'Warsaw', ecn: 'Poland', ping: 48, virtual: false },
+    { id: 'pt-lis', iso: 'PT', country: 'Португалия', city: 'Лиссабон', en: 'Lisbon', ecn: 'Portugal', ping: 105, virtual: false },
+    { id: 'ro-otp', iso: 'RO', country: 'Румыния', city: 'Бухарест', en: 'Bucharest', ecn: 'Romania', ping: 62, virtual: false },
+    { id: 'rs-beg', iso: 'RS', country: 'Сербия', city: 'Белград', en: 'Belgrade', ecn: 'Serbia', ping: 76, virtual: false },
+    { id: 'ru-mow', iso: 'RU', country: 'Россия', city: 'Москва', en: 'Moscow', ecn: 'Russia', ping: 28, virtual: true },
+    { id: 'se-sto', iso: 'SE', country: 'Швеция', city: 'Стокгольм', en: 'Stockholm', ecn: 'Sweden', ping: 62, virtual: false },
+    { id: 'sg-sin', iso: 'SG', country: 'Сингапур', city: 'Сингапур', en: 'Singapore', ecn: 'Singapore', ping: 160, virtual: false },
+    { id: 'sk-bts', iso: 'SK', country: 'Словакия', city: 'Братислава', en: 'Bratislava', ecn: 'Slovakia', ping: 64, virtual: false },
+    { id: 'th-bkk', iso: 'TH', country: 'Таиланд', city: 'Бангкок', en: 'Bangkok', ecn: 'Thailand', ping: 165, virtual: false },
+    { id: 'tr-ist', iso: 'TR', country: 'Турция', city: 'Стамбул', en: 'Istanbul', ecn: 'Turkey', ping: 74, virtual: false },
+    { id: 'tw-tpe', iso: 'TW', country: 'Тайвань', city: 'Тайбэй', en: 'Taipei', ecn: 'Taiwan', ping: 155, virtual: false },
+    { id: 'ua-kbp', iso: 'UA', country: 'Украина', city: 'Киев', en: 'Kyiv', ecn: 'Ukraine', ping: 55, virtual: false },
+    { id: 'us-bos', iso: 'US', country: 'США', city: 'Бостон', en: 'Boston', ecn: 'United States', ping: 125, virtual: false },
+    { id: 'us-las', iso: 'US', country: 'США', city: 'Лас-Вегас', en: 'Las Vegas', ecn: 'United States', ping: 170, virtual: false },
+    { id: 'us-sea', iso: 'US', country: 'США', city: 'Сиэтл', en: 'Seattle', ecn: 'United States', ping: 172, virtual: false },
+    { id: 'us-dal', iso: 'US', country: 'США', city: 'Даллас', en: 'Dallas', ecn: 'United States', ping: 150, virtual: false },
+    { id: 'us-phx', iso: 'US', country: 'США', city: 'Финикс', en: 'Phoenix', ecn: 'United States', ping: 168, virtual: false },
+    { id: 'us-lax', iso: 'US', country: 'США', city: 'Лос-Анджелес', en: 'Los Angeles', ecn: 'United States', ping: 175, virtual: false },
+    { id: 'us-den', iso: 'US', country: 'США', city: 'Денвер', en: 'Denver', ecn: 'United States', ping: 160, virtual: false },
+    { id: 'us-svc', iso: 'US', country: 'США', city: 'Кремниевая долина', en: 'Silicon Valley', ecn: 'United States', ping: 165, virtual: false },
+    { id: 'us-atl', iso: 'US', country: 'США', city: 'Атланта', en: 'Atlanta', ecn: 'United States', ping: 135, virtual: false },
+    { id: 'us-nyc', iso: 'US', country: 'США', city: 'Нью-Йорк', en: 'New York', ecn: 'United States', ping: 128, virtual: false },
+    { id: 'us-mia', iso: 'US', country: 'США', city: 'Майами', en: 'Miami', ecn: 'United States', ping: 140, virtual: false },
+    { id: 'us-chi', iso: 'US', country: 'США', city: 'Чикаго', en: 'Chicago', ecn: 'United States', ping: 140, virtual: false },
+    { id: 'vn-han', iso: 'VN', country: 'Вьетнам', city: 'Ханой', en: 'Hanoi', ecn: 'Vietnam', ping: 165, virtual: false },
+    { id: 'ng-los', iso: 'NG', country: 'Нигерия', city: 'Лагос', en: 'Lagos', ecn: 'Nigeria', ping: 170, virtual: false },
+    { id: 'za-jnb', iso: 'ZA', country: 'Южная Африка', city: 'Йоханнесбург', en: 'Johannesburg', ecn: 'South Africa', ping: 195, virtual: false },
   ],
   exclusions: {
     general: ['*.bank.example', 'gosuslugi.ru', '*.local', '192.168.0.0/16'],
@@ -479,7 +551,7 @@ function renderLocationsCard() {
   </aside>`;
 }
 
-function locMatches(l, q) { return `${l.city} ${l.country} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q); }
+function locMatches(l, q) { return `${l.city} ${l.country} ${l.ecn || ''} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q); }
 function byPing() { return SNAP.locations.filter((x) => x.id !== 'fastest').sort((a, b) => a.ping - b.ping); }
 function byName() { return SNAP.locations.filter((x) => x.id !== 'fastest').sort((a, b) => a.country.localeCompare(b.country, 'ru') || a.city.localeCompare(b.city, 'ru')); }
 function refreshBtn() { return `<button class="icon-btn sm" type="button" data-action="loc-refresh" aria-label="Обновить задержки" title="Обновить задержки">${icon('refresh', 14)}</button>`; }
@@ -1505,7 +1577,7 @@ document.addEventListener('click', (e) => {
   }
   if (a === 'demo-virtual') {
     S.virtual = !S.virtual;
-    S.locationId = S.virtual ? 'ae-dxb' : 'de-fra';
+    S.locationId = S.virtual ? 'ru-mow' : 'de-fra';
     render();
     return;
   }
@@ -1592,7 +1664,7 @@ if (schemeQuery) {
   if (q.get('free') === '1') S.license.kind = 'free';
   if (q.get('notraffic') === '1') { S.license.kind = 'free'; S.license.trafficLeft = 0; }
   if (q.get('fixed') === '1') { S.license.kind = 'premium'; S.license.renews = false; }
-  if (q.get('virtual') === '1') { S.virtual = true; S.locationId = 'ae-dxb'; }
+  if (q.get('virtual') === '1') { S.virtual = true; S.locationId = 'ru-mow'; }
   if (q.get('update') === '0') S.updateAvailable = false;
   if (q.get('dns') === '1') S.dnsWarning = true;
   if (q.get('onboard') === '1') { S.onboarded = false; S.state = 'disconnected'; }
