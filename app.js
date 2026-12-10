@@ -120,11 +120,11 @@ const NAV = [
   ['account', 'Аккаунт', 'user'],
 ];
 const VIEW_META = {
-  status: ['Локальный интерфейс', 'Обзор', 'Состояние VPN и быстрые действия.'],
-  locations: ['Серверы', 'Локации', 'Выбор локации и оценка задержки.'],
-  exclusions: ['Маршрутизация', 'Исключения', 'Что идёт мимо VPN, а что через туннель.'],
-  settings: ['Конфигурация', 'Настройки', 'Параметры CLI на этом устройстве.'],
-  account: ['Подписка', 'Аккаунт', 'Вход и лицензия этого устройства.'],
+  status: ['Локальный интерфейс', 'Обзор', 'Состояние VPN и быстрые действия'],
+  locations: ['Серверы', 'Локации', 'Выбор локации и оценка задержки'],
+  exclusions: ['Маршрутизация', 'Исключения', 'Что идёт мимо VPN, а что через туннель'],
+  settings: ['Конфигурация', 'Настройки', 'Параметры CLI на этом устройстве'],
+  account: ['Подписка', 'Аккаунт', 'Вход и лицензия этого устройства'],
 };
 
 function loc(id = S.locationId) {
@@ -363,25 +363,25 @@ function heroCopy() {
   const virtual = S.virtual || !!l.virtual;
   const city = `${l.city}${virtual ? ' (Virtual)' : ''}`;
   if (!S.email) {
-    return { state: 'disconnected', eyebrow: 'Требуется вход', title: 'Войдите в аккаунт.', sub: 'Без аккаунта подключение, локации и лицензия недоступны.', action: 'login', label: 'Войти по ссылке' };
+    return { state: 'disconnected', eyebrow: 'Требуется вход', title: 'Войдите в аккаунт', sub: 'Подключение, локации и лицензия — после входа', action: 'login', label: 'Войти по ссылке' };
   }
   switch (S.state) {
     case 'connected':
-      return { state: S.state, eyebrow: 'Соединение защищено', title: 'Вы защищены.', sub: `${city}, ${l.country} · ${l.ping} мс`, action: 'disconnect', label: 'Отключить' };
+      return { state: S.state, eyebrow: 'Подключено', title: 'VPN включён', sub: `${city}, ${l.country} · ${l.ping} мс`, action: 'disconnect', label: 'Отключить' };
     case 'connecting':
-      return { state: S.state, eyebrow: 'Идёт подключение', title: 'Подключаемся.', sub: `Подключаемся к ${city} в режиме ${MODE[S.mode]}.`, action: 'disconnect', label: 'Отключить' };
+      return { state: S.state, eyebrow: 'Подключение', title: 'Соединяемся', sub: `${city} · режим ${MODE[S.mode]}`, action: 'disconnect', label: 'Отключить' };
     case 'waitrecovery':
-      return { state: S.state, eyebrow: 'Связь потеряна', title: 'Связь потеряна.', sub: 'Туннель активен, но связь с сервером потеряна. Ждём восстановления.', action: 'disconnect', label: 'Отключить' };
+      return { state: S.state, eyebrow: 'Нет связи с сервером', title: 'Связь потеряна', sub: 'Туннель активен — ждём, когда сервер снова ответит', action: 'disconnect', label: 'Отключить' };
     case 'recovering':
-      return { state: S.state, eyebrow: 'Восстановление', title: 'Переподключаемся.', sub: `Возвращаем соединение к ${city}.`, action: 'disconnect', label: 'Отключить' };
+      return { state: S.state, eyebrow: 'Переподключение', title: 'Переподключаемся', sub: `Поднимаем туннель до ${city} заново`, action: 'disconnect', label: 'Отключить' };
     case 'waitnetwork':
-      return { state: S.state, eyebrow: 'Нет сети', title: 'Нет сети.', sub: 'Сеть на устройстве пропала. Туннель восстановится сам.', action: 'disconnect', label: 'Отключить' };
+      return { state: S.state, eyebrow: 'Нет сети', title: 'Сеть пропала', sub: 'Туннель восстановится сам', action: 'disconnect', label: 'Отключить' };
     case 'unavailable':
-      return { state: S.state, eyebrow: 'Статус недоступен', title: 'Статус недоступен.', sub: 'VPN работает, но сервис не отвечает на запросы статуса.', action: 'disconnect', label: 'Отключить' };
+      return { state: S.state, eyebrow: 'Статус недоступен', title: 'Сервис не отвечает', sub: 'VPN работает, но статус не отдаёт', action: 'disconnect', label: 'Отключить' };
     case 'starting':
-      return { state: S.state, eyebrow: 'Запуск', title: 'VPN запускается.', sub: 'Туннель поднимается при загрузке устройства.', action: 'disconnect', label: 'Отключить' };
+      return { state: S.state, eyebrow: 'Запуск', title: 'VPN запускается', sub: 'Стартует при загрузке устройства', action: 'disconnect', label: 'Отключить' };
     default:
-      return { state: 'disconnected', eyebrow: 'VPN выключен', title: 'VPN выключен.', sub: 'Трафик идёт напрямую, без туннеля.', action: 'connect', label: 'Подключиться' };
+      return { state: 'disconnected', eyebrow: 'Выключен', title: 'VPN выключен', sub: 'Трафик идёт напрямую, без туннеля', action: 'connect', label: 'Подключиться' };
   }
 }
 
