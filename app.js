@@ -96,6 +96,19 @@ const PROTO = { auto: 'Авто', http2: 'HTTP/2', quic: 'QUIC' };
 const ROUTING = { auto: 'Авто', script: 'Скрипт', none: 'Без маршрутов' };
 const CHANNEL = { release: 'release', beta: 'beta', nightly: 'nightly' };
 const UPDATE_TARGETS = { release: '1.8.3', beta: '1.9.3-beta.1', nightly: '1.9.3-nightly.6' };
+/* Арка героя по состояниям — как в десктопном дизайне (Figma, Main states):
+   connected → «tengu in the bushes», disconnected/connecting → «tengu»,
+   потеря связи/сети/статуса → «confused tengu». */
+const HERO_ART = {
+  bushes: ['tengu-light.png', 'tengu-dark.png'],
+  plain: ['tengu-off-light.png', 'tengu-off-dark.png'],
+  confused: ['tengu-confused-light.png', 'tengu-confused-dark.png'],
+};
+function heroArtKey(state) {
+  if (state === 'connected') return 'bushes';
+  if (state === 'waitrecovery' || state === 'waitnetwork' || state === 'unavailable') return 'confused';
+  return 'plain';
+}
 const EX_PRESETS = {
   bank: ['*.sberbank.ru', '*.tinkoff.ru', '*.vtb.ru'],
   local: ['192.168.0.0/16', '10.0.0.0/8', '*.local'],
@@ -413,6 +426,7 @@ function renderDiagnosticsCard() {
 
 function renderHero() {
   const c = heroCopy();
+  const art = HERO_ART[heroArtKey(c.state)];
   const l = loc();
   const virtual = S.virtual || !!l.virtual;
   const showLoc = S.email && (isUp() || S.state === 'connecting');
@@ -420,8 +434,8 @@ function renderHero() {
   return `<section class="hero" data-state="${c.state}" aria-live="polite">
     <div class="hero-main">
       <div class="hero-art" aria-hidden="true">
-        <img class="art art-light" src="assets/tengu-light.png" alt="">
-        <img class="art art-dark" src="assets/tengu-dark.png" alt="">
+        <img class="art art-light" src="assets/${art[0]}" alt="">
+        <img class="art art-dark" src="assets/${art[1]}" alt="">
       </div>
       <div class="hero-copy">
         <span class="hero-state"><i class="hero-dot"></i>${c.eyebrow}</span>

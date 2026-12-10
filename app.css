@@ -479,7 +479,7 @@ button svg { flex: none; }
 :root[data-theme="dark"] .hero-art .art-dark { display: block; }
 .hero[data-state="waitrecovery"] .hero-art,
 .hero[data-state="waitnetwork"] .hero-art,
-.hero[data-state="unavailable"] .hero-art { opacity: .2; }
+.hero[data-state="unavailable"] .hero-art { opacity: .45; }
 .hero[data-state="connecting"] .hero-art,
 .hero[data-state="recovering"] .hero-art { opacity: .7; }
 
