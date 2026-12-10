@@ -74,6 +74,7 @@ const S = {
   onboarded: true,
   virtual: false,
   search: '',
+  searchMain: '',
   routeScript: false,
   advancedOpen: false,
   exportForce: false,
@@ -247,16 +248,6 @@ function quickInfo() {
   }
 }
 
-/* ---------------- map ---------------- */
-
-const MAP = { top: 82, bottom: -56 };
-function project(l) {
-  return {
-    x: ((l.lon + 180) / 360) * 100,
-    y: ((MAP.top - l.lat) / (MAP.top - MAP.bottom)) * 100,
-  };
-}
-
 /* ---------------- render ---------------- */
 
 function effectiveTheme() {
@@ -397,7 +388,7 @@ function heroCopy() {
 function pageStatus() {
   return `${renderHero()}
     <div class="cards two">
-      <div class="stack">${renderLocationsCard()}${renderSessionCard()}</div>
+      <div class="stack">${renderSessionCard()}</div>
       <div class="stack">${renderPrivacyCard()}${renderLicenseCard()}${renderCliCard()}</div>
     </div>`;
 }
@@ -406,14 +397,14 @@ function renderHero() {
   const c = heroCopy();
   const l = loc();
   const virtual = S.virtual || !!l.virtual;
-  const showPin = S.email && (isUp() || S.state === 'connecting');
-  const p = project(l);
-  const pin = showPin
-    ? `<span class="map-pin ${p.x > 62 ? 'flip' : ''}" style="--x:${p.x}%;--y:${p.y}%"><i></i><span>${esc(l.city)}</span></span>`
-    : '';
+  const showLoc = S.email && (isUp() || S.state === 'connecting');
   const primaryIcon = c.action === 'login' ? 'arrow' : 'power';
   return `<section class="hero" data-state="${c.state}" aria-live="polite">
     <div class="hero-main">
+      <div class="hero-art" aria-hidden="true">
+        <img class="art art-light" src="assets/tengu-light.png" alt="">
+        <img class="art art-dark" src="assets/tengu-dark.png" alt="">
+      </div>
       <div class="hero-copy">
         <span class="hero-state"><i class="hero-dot"></i>${c.eyebrow}</span>
         <h2>${c.title}</h2>
@@ -422,11 +413,13 @@ function renderHero() {
           <button class="btn btn-primary" type="button" data-action="${c.action}">${icon(primaryIcon, 16)}${c.label}</button>
           ${S.email ? `<button class="icon-btn lg" type="button" data-action="nav" data-view="locations" aria-label="Сменить локацию" title="Сменить локацию">${icon('globe', 17)}</button>` : ''}
         </div>
+        ${showLoc ? `<div class="hero-loc">
+          ${flagMark(l)}
+          <span class="loc-main"><b>${esc(l.country)}</b><small>${esc(l.city)}${virtual ? ' (Virtual)' : ''}</small></span>
+          <span class="ping good">${l.ping} мс</span>
+        </div>` : ''}
       </div>
-      <div class="hero-map" aria-hidden="true">
-        <div class="map-dots"></div>
-        ${pin}
-      </div>
+      ${renderLocationsCard()}
     </div>
     <div class="hero-meta">
       <div><span>Локация</span><b>${S.email ? `${esc(l.city)}${virtual ? '<span class="vtag">Virtual</span>' : ''}` : '—'}</b></div>
@@ -441,20 +434,39 @@ function renderHero() {
 
 function renderLocationsCard() {
   if (!S.email) {
-    return `<section class="card">
+    return `<aside class="loc-sheet">
       <div class="card-head"><h2>Локации</h2></div>
       <div class="empty"><b>Вход не выполнен</b><p>Список серверов доступен после входа.</p></div>
       <button class="btn btn-soft btn-block" type="button" data-action="login">Войти по ссылке</button>
-    </section>`;
+    </aside>`;
   }
-  const rows = SNAP.locations
-    .filter((x) => x.id !== 'fastest')
-    .sort((a, b) => a.ping - b.ping)
-    .slice(0, 3);
-  return `<section class="card">
-    <div class="card-head"><h2>Локации</h2><button class="card-link" type="button" data-action="nav" data-view="locations">Все локации</button></div>
-    <div class="loc-list">${locRow(SNAP.locations[0])}${rows.map(locRow).join('')}</div>
-  </section>`;
+  return `<aside class="loc-sheet">
+    <label class="search">${icon('search', 15)}<input id="loc-search-main" type="text" placeholder="Страна или город" value="${esc(S.searchMain)}" autocomplete="off"></label>
+    <div class="loc-tabs"><span class="tab on">Все</span><span class="tab off" title="Избранное появится позже">Избранное</span></div>
+    <div id="loc-sheet-list">${locSheetInner()}</div>
+  </aside>`;
+}
+
+function locMatches(l, q) { return `${l.city} ${l.country} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q); }
+function byPing() { return SNAP.locations.filter((x) => x.id !== 'fastest').sort((a, b) => a.ping - b.ping); }
+function byName() { return SNAP.locations.filter((x) => x.id !== 'fastest').sort((a, b) => a.country.localeCompare(b.country, 'ru') || a.city.localeCompare(b.city, 'ru')); }
+function refreshBtn() { return `<button class="icon-btn sm" type="button" data-action="loc-refresh" aria-label="Обновить задержки" title="Обновить задержки">${icon('refresh', 14)}</button>`; }
+
+function locSheetInner() {
+  const q = (S.searchMain || '').trim().toLowerCase();
+  if (q) {
+    const list = byName().filter((l) => locMatches(l, q));
+    return `${list.length
+      ? `<div class="loc-list">${list.slice(0, 6).map(locRow).join('')}</div>`
+      : `<div class="empty"><b>Ничего не найдено</b><p>Проверьте страну или город.</p></div>`}
+      <button class="btn btn-soft btn-block" type="button" data-action="loc-open" data-q="${esc(S.searchMain)}">Показать все локации</button>`;
+  }
+  const fast = byPing().slice(0, 3);
+  const rest = byName().slice(0, 2);
+  return `<div class="loc-group"><h3>Быстрые локации</h3>${refreshBtn()}</div>
+    <div class="loc-list fast-block">${locRow(SNAP.locations[0])}${fast.map(locRow).join('')}</div>
+    <div class="loc-group"><button class="group-link" type="button" data-action="nav" data-view="locations">Все локации ${icon('chev', 13)}</button></div>
+    <div class="loc-list">${rest.map(locRow).join('')}</div>`;
 }
 
 function renderSessionCard() {
@@ -552,18 +564,41 @@ function renderLicenseCard() {
 
 /* ---------------- locations ---------------- */
 
+function flagMark(l) {
+  if (l.id === 'fastest') return `<span class="flag fast">${icon('bolt', 12)}</span>`;
+  const iso = String(l.iso || '').toLowerCase();
+  return `<span class="flag"><b>${esc(l.iso)}</b><img src="https://flagcdn.com/w40/${iso}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
+}
+
+function pingClass(p) { return p <= 60 ? 'good' : p <= 120 ? 'mid' : 'slow'; }
+
 function locRow(l) {
   const cur = l.id === S.locationId;
-  const bars = l.id === 'fastest' ? '' : `<span class="bars ${l.ping <= 60 ? 'good' : l.ping <= 100 ? 'warn' : 'bad'}"><i></i><i></i><i></i></span>`;
+  const fastest = l.id === 'fastest';
   return `<button class="loc-row" type="button" data-action="loc" data-id="${l.id}" aria-current="${cur ? 'true' : 'false'}">
-    <span class="iso ${l.id === 'fastest' ? 'fast' : ''}">${l.id === 'fastest' ? icon('bolt', 12) : l.iso}</span>
+    ${flagMark(l)}
     <span class="loc-main">
-      <b>${esc(l.city)}${l.virtual ? '<span class="vtag">Virtual</span>' : ''}</b>
-      <small>${l.id === 'fastest' ? 'ближайший сервер' : esc(l.country)}</small>
+      <b>${fastest ? 'Самая быстрая' : esc(l.country)}</b>
+      <small>${fastest ? 'ближайший сервер' : `${esc(l.city)}${l.virtual ? ' (Virtual)' : ''}`}</small>
     </span>
-    <span class="ping">${bars}<b>${l.id === 'fastest' ? 'авто' : l.ping + ' мс'}</b></span>
-    ${cur ? '<span class="sel">выбрана</span>' : ''}
+    <span class="ping ${fastest ? '' : pingClass(l.ping)}">${fastest ? 'авто' : `${l.ping} мс`}</span>
+    ${cur ? `<span class="sel-check" title="Выбрана">${icon('check', 15)}</span>` : ''}
   </button>`;
+}
+
+function locPageInner() {
+  const q = S.search.trim().toLowerCase();
+  if (q) {
+    const list = byName().filter((l) => locMatches(l, q));
+    return list.length
+      ? `<div class="loc-list">${list.map(locRow).join('')}</div>`
+      : `<div class="empty"><b>Ничего не найдено</b><p>Проверьте страну или город.</p></div>`;
+  }
+  const fast = byPing().slice(0, 3);
+  return `<div class="loc-group"><h3>Быстрые локации</h3>${refreshBtn()}</div>
+    <div class="loc-list fast-block">${locRow(SNAP.locations[0])}${fast.map(locRow).join('')}</div>
+    <div class="loc-group"><h3>Все локации</h3></div>
+    <div class="loc-list">${byName().map(locRow).join('')}</div>`;
 }
 
 function pageLocations() {
@@ -574,11 +609,10 @@ function pageLocations() {
     </section>
     <p class="page-note">Без аккаунта доступны настройки, исключения и обновления.</p>`;
   }
-  const q = S.search.trim().toLowerCase();
-  const list = SNAP.locations.filter((l) => l.id === 'fastest' || !q || `${l.city} ${l.country} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q));
   return `<section class="card">
     <label class="search">${icon('search', 15)}<input id="loc-search" type="text" placeholder="Страна или город" value="${esc(S.search)}" autocomplete="off"></label>
-    <div class="loc-list" id="loc-list">${list.length ? list.map(locRow).join('') : `<div class="empty"><b>Ничего не найдено</b><p>Проверьте страну или город.</p></div>`}</div>
+    <div class="loc-tabs"><span class="tab on">Все</span><span class="tab off" title="Избранное появится позже">Избранное</span></div>
+    <div id="loc-list">${locPageInner()}</div>
   </section>
   <p class="page-note">Задержка — оценка из списка локаций, а не живой пинг. Виртуальные локации помечены.</p>`;
 }
@@ -850,6 +884,7 @@ function icon(name, size = 18) {
     chev: '<path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     check: '<path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     bolt: '<path d="M13.2 2.5 5.8 13h5.2l-.6 8.5L18 10.5h-5.2l.4-8Z" fill="currentColor"/>',
+    refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M19.8 3.6v3.9h-3.9" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   }[name] || '';
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${p}</svg>`;
 }
@@ -1347,6 +1382,11 @@ document.addEventListener('click', (e) => {
   if (a === 'export-logs') return exportLogs();
   if (a === 'create-route') return createRoute();
   if (a === 'loc') return selectLocation(t.dataset.id);
+  if (a === 'loc-refresh') {
+    SNAP.locations.forEach((x) => { if (x.id !== 'fastest') x.ping = Math.max(15, Math.min(400, x.ping + Math.round((Math.random() - .5) * 14))); });
+    return render();
+  }
+  if (a === 'loc-open') { S.search = t.dataset.q || ''; S.searchMain = ''; S.view = 'locations'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (a === 'mode') return setMode(t.dataset.v);
   if (a === 'setting') return changeSetting(t.dataset.key, t.dataset.value);
   if (a === 'toggle') return toggleSetting(t.dataset.key);
@@ -1444,10 +1484,13 @@ document.addEventListener('input', (e) => {
   }
   if (e.target.id === 'loc-search') {
     S.search = e.target.value;
-    const q = S.search.trim().toLowerCase();
-    const list = SNAP.locations.filter((l) => l.id === 'fastest' || !q || `${l.city} ${l.country} ${l.iso} ${l.en || ''}`.toLowerCase().includes(q));
     const box = $('#loc-list');
-    if (box) box.innerHTML = list.length ? list.map(locRow).join('') : `<div class="empty"><b>Ничего не найдено</b><p>Проверьте страну или город.</p></div>`;
+    if (box) box.innerHTML = locPageInner();
+  }
+  if (e.target.id === 'loc-search-main') {
+    S.searchMain = e.target.value;
+    const box = $('#loc-sheet-list');
+    if (box) box.innerHTML = locSheetInner();
   }
 });
 
