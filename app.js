@@ -96,6 +96,11 @@ const PROTO = { auto: 'Авто', http2: 'HTTP/2', quic: 'QUIC' };
 const ROUTING = { auto: 'Авто', script: 'Скрипт', none: 'Без маршрутов' };
 const CHANNEL = { release: 'release', beta: 'beta', nightly: 'nightly' };
 const UPDATE_TARGETS = { release: '1.8.3', beta: '1.9.3-beta.1', nightly: '1.9.3-nightly.6' };
+const EX_PRESETS = {
+  bank: ['*.sberbank.ru', '*.tinkoff.ru', '*.vtb.ru'],
+  local: ['192.168.0.0/16', '10.0.0.0/8', '*.local'],
+  stream: ['*.netflix.com', '*.youtube.com', '*.ok.ru'],
+};
 function versionRank(v) {
   const m = String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:-(\w+))?/);
   if (!m) return [0, 0, 0, 0];
@@ -388,9 +393,22 @@ function heroCopy() {
 function pageStatus() {
   return `${renderHero()}
     <div class="cards two">
-      <div class="stack">${renderSessionCard()}</div>
+      <div class="stack">${renderSessionCard()}${renderDiagnosticsCard()}</div>
       <div class="stack">${renderPrivacyCard()}${renderLicenseCard()}${renderCliCard()}</div>
     </div>`;
+}
+
+function renderDiagnosticsCard() {
+  return `<section class="card">
+    <div class="card-head"><h2>Диагностика</h2></div>
+    <div class="rows">
+      ${switchRow('Отладочный лог', 'debug', 'подробные логи CLI')}
+      <div class="row"><span class="label">Логи<small>архив с конфигурацией</small></span>
+        <button class="btn-quiet" type="button" data-action="export-logs">Выгрузить</button></div>
+      <div class="row"><span class="label">Обновления<small>${esc(SNAP.version)} · канал ${esc(CHANNEL[S.channel])}</small></span>
+        <button class="btn-quiet" type="button" data-action="check-update">${S.updateAvailable ? `доступна ${esc(SNAP.updateVersion)}` : 'проверить'}</button></div>
+    </div>
+  </section>`;
 }
 
 function renderHero() {
@@ -441,7 +459,7 @@ function renderLocationsCard() {
     </aside>`;
   }
   return `<aside class="loc-sheet">
-    <label class="search">${icon('search', 15)}<input id="loc-search-main" type="text" placeholder="Страна или город" value="${esc(S.searchMain)}" autocomplete="off"></label>
+    <label class="search">${icon('search', 15)}<input id="loc-search-main" type="text" placeholder="Страна, город или ISO" value="${esc(S.searchMain)}" autocomplete="off"></label>
     <div class="loc-tabs"><span class="tab on">Все</span><span class="tab off" title="Избранное появится позже">Избранное</span></div>
     <div id="loc-sheet-list">${locSheetInner()}</div>
   </aside>`;
@@ -473,7 +491,7 @@ function renderSessionCard() {
   const active = S.state === 'connected';
   const l = loc();
   return `<section class="card">
-    <div class="card-head"><h2>Параметры сессии</h2><span class="hint">${S.state === 'starting' ? 'автозапуск' : active ? 'активна' : isUp() ? 'восстановление' : 'не активна'}</span></div>
+    <div class="card-head"><h2>Параметры сессии</h2><span class="hint">${S.state === 'starting' ? 'автоподключение' : active ? 'активна' : isUp() ? 'восстановление' : 'не активна'}</span></div>
     <div class="rows">
       <div class="row"><span class="label">Режим</span><span class="value">${S.mode === 'tun' ? `TUN · ${esc(S.tunName || 'tun0')}` : `SOCKS · ${esc(S.socks.host)}:${S.socks.port}`}</span></div>
       <div class="row"><span class="label">Протокол</span><span class="value">${PROTO[S.protocol]}</span></div>
@@ -554,7 +572,6 @@ function renderLicenseCard() {
     <div class="rows">
       <div class="row"><span class="label">Почта</span><span class="value truncate" title="${esc(S.email)}">${esc(S.email)}</span></div>
       <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
-      ${free ? '' : `<div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>`}
       ${free
         ? `<div class="row"><span class="label">Осталось трафика</span><span class="value">${freeEmpty ? '<span class="badge warn">закончился</span>' : `${String(lic.trafficLeft).replace('.', ',')} ГБ на этот месяц`}</span></div>`
         : `<div class="row"><span class="label">${lic.renews ? 'Продлится' : 'Действует до'}</span><span class="value">${esc(lic.date)}</span></div>`}
@@ -610,7 +627,7 @@ function pageLocations() {
     <p class="page-note">Без аккаунта доступны настройки, исключения и обновления.</p>`;
   }
   return `<section class="card">
-    <label class="search">${icon('search', 15)}<input id="loc-search" type="text" placeholder="Страна или город" value="${esc(S.search)}" autocomplete="off"></label>
+    <label class="search">${icon('search', 15)}<input id="loc-search" type="text" placeholder="Страна, город или ISO" value="${esc(S.search)}" autocomplete="off"></label>
     <div class="loc-tabs"><span class="tab on">Все</span><span class="tab off" title="Избранное появится позже">Избранное</span></div>
     <div id="loc-list">${locPageInner()}</div>
   </section>
@@ -655,6 +672,13 @@ function pageExclusions() {
       </div>
       ${view !== active ? `<p class="inline-note">VPN использует ${exLabel(active)} список. Этот применится после переключения режима.</p>` : ''}
       <div class="rows">${items}</div>
+      <div class="ex-presets">
+        <span class="hint">Помощник:</span>
+        <button class="btn-quiet" type="button" data-action="ex-preset" data-preset="bank">Банковские</button>
+        <button class="btn-quiet" type="button" data-action="ex-preset" data-preset="local">Локальная сеть</button>
+        <button class="btn-quiet" type="button" data-action="ex-preset" data-preset="stream">Стриминг</button>
+        <span class="hint">подставляет типовые адреса — это обычные добавления</span>
+      </div>
       <div class="add-row">
         <input id="ex-input" type="text" placeholder="example.com или *.example.com" autocomplete="off" spellcheck="false" aria-label="Новое исключение">
         <button class="btn btn-soft" type="button" data-action="ex-add">Добавить</button>
@@ -787,7 +811,7 @@ function pageAccount() {
     return `<section class="plan off">
         <div class="plan-map" aria-hidden="true"><div class="map-dots"></div></div>
         <span class="badge neutral">Нет входа</span>
-        <h2>Войдите в аккаунт.</h2>
+        <h2>Войдите в аккаунт</h2>
         <p>Аккаунт нужен для списка локаций, лицензии и подключения к VPN.</p>
         <div class="plan-meta"><div><span>Вход</span><b>по ссылке</b></div><div><span>Код</span><b>в ссылке</b></div></div>
       </section>
@@ -805,15 +829,14 @@ function pageAccount() {
   return `<section class="plan">
       <div class="plan-map" aria-hidden="true"><div class="map-dots"></div></div>
       <span class="badge">${free ? 'Free' : 'Premium'}</span>
-      <h2>${freeEmpty ? 'Трафик закончился.' : free ? 'Бесплатный тариф.' : 'Подписка активна.'}</h2>
+      <h2>${freeEmpty ? 'Трафик закончился' : free ? 'Бесплатный тариф' : 'Подписка активна'}</h2>
       <p>${freeEmpty
         ? 'Скорость ограничена до следующего месяца. Premium возвращает полную скорость.'
         : free
-        ? `Осталось ${String(lic.trafficLeft).replace('.', ',')} ГБ на этот месяц.`
-        : `${lic.renews ? 'Подписка продлится' : 'Подписка действует до'} ${esc(lic.date)}. Лимит — ${lic.devices} ${plural(lic.devices, ['устройство', 'устройства', 'устройств'])}.`}</p>
+        ? `Осталось ${String(lic.trafficLeft).replace('.', ',')} ГБ на этот месяц`
+        : `${lic.renews ? 'Подписка продлится' : 'Подписка действует до'} ${esc(lic.date)}`}</p>
       <div class="plan-meta">
         <div><span>Тариф</span><b>${free ? 'Free' : 'Premium'}</b></div>
-        ${free ? '' : `<div><span>Устройств</span><b>${lic.devices}</b></div>`}
         <div><span>${free ? 'Остаток' : lic.renews ? 'Продление' : 'Окончание'}</span><b>${free ? (freeEmpty ? '0 ГБ' : String(lic.trafficLeft).replace('.', ',') + ' ГБ') : esc(lic.date)}</b></div>
       </div>
     </section>
@@ -822,7 +845,6 @@ function pageAccount() {
         <div class="card-head"><h2>Профиль</h2></div>
         <div class="rows">
           <div class="row"><span class="label">Почта</span><span class="value truncate" title="${esc(S.email)}">${esc(S.email)}</span></div>
-          ${free ? '' : `<div class="row"><span class="label">Лимит устройств</span><span class="value">${lic.devices}</span></div>`}
           <div class="row"><span class="label">Тариф</span><span class="value"><span class="badge ${free ? 'warn' : 'good'}">${free ? 'Free' : 'Premium'}</span></span></div>
         </div>
         <button class="btn btn-danger btn-block" style="margin-top:14px" type="button" data-action="logout">Выйти</button>
@@ -1422,6 +1444,17 @@ document.addEventListener('click', (e) => {
   }
   if (a === 'ex-view') { S.exViewMode = t.dataset.mode; S.exError = ''; render(); return; }
   if (a === 'ex-add') return addExclusions();
+  if (a === 'ex-preset') {
+    const add = EX_PRESETS[t.dataset.preset] || [];
+    const list = S.ex[S.exViewMode];
+    const before = list.length;
+    add.forEach((v) => { if (!list.includes(v)) list.push(v); });
+    S.exError = '';
+    render();
+    const n = list.length - before;
+    toast(n ? `Добавлено ${n} ${plural(n, ['правило', 'правила', 'правил'])}` : 'Уже в списке');
+    return;
+  }
   if (a === 'ex-remove') {
     S.ex[S.exViewMode].splice(Number(t.dataset.i), 1); S.exError = ''; render(); toast('Удалено'); return;
   }
