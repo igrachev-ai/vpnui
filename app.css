@@ -474,9 +474,6 @@ button svg { flex: none; }
 }
 .hero-art { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .hero-art .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 26% 22%; }
-.hero-art .art-dark { display: none; }
-:root[data-theme="dark"] .hero-art .art-light { display: none; }
-:root[data-theme="dark"] .hero-art .art-dark { display: block; }
 .hero[data-state="waitrecovery"] .hero-art,
 .hero[data-state="waitnetwork"] .hero-art,
 .hero[data-state="unavailable"] .hero-art { opacity: .45; }

@@ -503,6 +503,7 @@ function renderDiagnosticsCard() {
 function renderHero() {
   const c = heroCopy();
   const art = HERO_ART[heroArtKey(c.state)];
+  const artSrc = art[effectiveTheme() === 'dark' ? 1 : 0];
   const l = loc();
   const virtual = S.virtual || !!l.virtual;
   const showLoc = S.email && (isUp() || S.state === 'connecting');
@@ -510,8 +511,7 @@ function renderHero() {
   return `<section class="hero" data-state="${c.state}" aria-live="polite">
     <div class="hero-main">
       <div class="hero-art" aria-hidden="true">
-        <img class="art art-light" src="assets/${art[0]}" alt="">
-        <img class="art art-dark" src="assets/${art[1]}" alt="">
+        <img class="art" src="assets/${artSrc}" alt="">
       </div>
       <div class="hero-copy">
         <span class="hero-state"><i class="hero-dot"></i>${c.eyebrow}</span>
@@ -550,7 +550,6 @@ function renderLocationsCard() {
   }
   return `<aside class="loc-sheet">
     <label class="search">${icon('search', 15)}<input id="loc-search-main" type="text" placeholder="Страна, город или ISO" value="${esc(S.searchMain)}" autocomplete="off"></label>
-    <div class="loc-tabs"><span class="tab on">Все</span><span class="tab off" title="Избранное появится позже">Избранное</span></div>
     <div id="loc-sheet-list">${locSheetInner()}</div>
   </aside>`;
 }
@@ -718,7 +717,6 @@ function pageLocations() {
   }
   return `<section class="card">
     <label class="search">${icon('search', 15)}<input id="loc-search" type="text" placeholder="Страна, город или ISO" value="${esc(S.search)}" autocomplete="off"></label>
-    <div class="loc-tabs"><span class="tab on">Все</span><span class="tab off" title="Избранное появится позже">Избранное</span></div>
     <div id="loc-list">${locPageInner()}</div>
   </section>
   <p class="page-note">Задержка — оценка из списка локаций, а не живой пинг. Виртуальные локации помечены.${S.license.kind === 'free' ? ' На Free premium-локации скрыты — так работает list-locations.' : ''}</p>`;
