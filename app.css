@@ -1,21 +1,22 @@
 /* AdGuard VPN CLI — локальный интерфейс.
-   Палитра — из дизайн-токенов AdGuard VPN (light/dark): зелёный #74A352,
-   текст #3D3D3D, описания #5B5B5B, разделители #D2D2D2.
-   Светлая сцена — тёплый зеленоватый фон, карточки, точечная карта мира. */
+   Палитра — дизайн-токены AdGuard VPN из Figma (страницы «Main page states»,
+   «Dark theme»): зелёный #74A352, текст #3D3D3D / #F3F3F3, описания #7F7F7F /
+   #888888, средний серый #A4A4A4, разделители #D2D2D2, пластинки выделения
+   #4D4D4D, тёмный фон — чёрный. UI-хром нейтральный, зелёный — только акцент. */
 
 :root {
   color-scheme: light;
 
-  --bg: #f8faf7;
+  --bg: #ffffff;
   --surface: #ffffff;
   --surface-2: #f6f6f6;
   --surface-3: #efefef;
 
   --text: #3d3d3d;
-  --muted: #5b5b5b;
-  --faint: #6f746e;
+  --muted: #7f7f7f;
+  --faint: #a4a4a4;
 
-  --border: #e7e9e4;
+  --border: #e4e4e4;
   --border-strong: #d2d2d2;
 
   --accent: #74a352;
@@ -40,8 +41,8 @@
 
   --radius: 14px;
   --radius-control: 9px;
-  --shadow: 0 1px 2px rgb(61 61 61 / .035);
-  --shadow-pop: 0 12px 40px rgb(41 53 44 / .14);
+  --shadow: 0 1px 2px rgb(0 0 0 / .04);
+  --shadow-pop: 0 12px 40px rgb(0 0 0 / .16);
 
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -50,22 +51,22 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #131313;
-  --surface: #1f1f1f;
-  --surface-2: #2a2a2a;
-  --surface-3: #3d3d3d;
+  --bg: #000000;
+  --surface: #0d0d0d;
+  --surface-2: #1a1a1a;
+  --surface-3: #4d4d4d;
 
-  --text: #e4e4e4;
-  --muted: #d2d2d2;
+  --text: #f3f3f3;
+  --muted: #888888;
   --faint: #a4a4a4;
 
-  --border: #333333;
-  --border-strong: #5b5b5b;
+  --border: #262626;
+  --border-strong: #4d4d4d;
 
   --accent: #74a352;
   --action: #74a352;
   --hover: #86bd61;
-  --on-action: #131313;
+  --on-action: #0f0f18;
   --green-ink: #a6ce8c;
   --green-soft: #2a3524;
 
@@ -75,8 +76,8 @@
   --orange-ink: #e8b45a;
   --orange-soft: #332a18;
 
-  --hero-bg: #1e2a1b;
-  --hero-ink: #edf2e8;
+  --hero-bg: #000000;
+  --hero-ink: #f3f3f3;
   --hero-muted: #b8c6b2;
   --map-dot: rgb(134 189 97 / .3);
   --pill-bg: #2e4026;
@@ -332,11 +333,11 @@ button svg { flex: none; }
 
 .hero {
   --hero-bg: #edf4e9;
-  --hero-ink: #29352c;
-  --hero-muted: #5e6b5d;
+  --hero-ink: #3d3d3d;
+  --hero-muted: #7f7f7f;
   --map-dot: rgb(116 163 82 / .42);
   --pill-bg: #dce9d2;
-  --pill-ink: #3f6b2f;
+  --pill-ink: #456b2f;
   border: 1px solid var(--border);
   border-radius: 16px;
   overflow: hidden;
@@ -344,46 +345,38 @@ button svg { flex: none; }
   box-shadow: var(--shadow);
 }
 .hero[data-state="disconnected"] {
-  --hero-bg: #f4f5f2; --hero-ink: #2f322e; --hero-muted: #6b6f69;
-  --map-dot: rgb(127 127 127 / .18); --pill-bg: #e8eae5; --pill-ink: #5b5b5b;
+  --hero-bg: #f6f6f6; --map-dot: rgb(127 127 127 / .18); --pill-bg: #efefef; --pill-ink: #4d4d4d;
 }
 .hero[data-state="connecting"],
 .hero[data-state="recovering"],
 .hero[data-state="starting"] {
-  --hero-bg: #f1f4ec; --hero-ink: #33402c; --hero-muted: #68725f;
-  --map-dot: rgb(116 163 82 / .26); --pill-bg: #e4ebdd; --pill-ink: #4f7139;
+  --hero-bg: #f0f5ea; --map-dot: rgb(116 163 82 / .26); --pill-bg: #e4ebdd; --pill-ink: #4f7139;
 }
 .hero[data-state="waitrecovery"],
 .hero[data-state="waitnetwork"] {
-  --hero-bg: #fbf4e8; --hero-ink: #3b3222; --hero-muted: #776a52;
-  --map-dot: rgb(181 124 20 / .24); --pill-bg: #f4e5c8; --pill-ink: #8a5600;
+  --hero-bg: #faf8f4; --map-dot: rgb(181 124 20 / .24); --pill-bg: #f4e5c8; --pill-ink: #8a5600;
 }
 .hero[data-state="unavailable"] {
-  --hero-bg: #f9efea; --hero-ink: #3e2c25; --hero-muted: #7d665c;
-  --map-dot: rgb(191 72 41 / .2); --pill-bg: #f2ddd4; --pill-ink: #9c3b22;
+  --hero-bg: #faf6f4; --map-dot: rgb(191 72 41 / .2); --pill-bg: #f2ddd4; --pill-ink: #9c3b22;
 }
 :root[data-theme="dark"] .hero {
-  --hero-bg: #1e2a1b; --hero-ink: #edf2e8; --hero-muted: #b8c6b2;
-  --map-dot: rgb(134 189 97 / .3); --pill-bg: #2e4026; --pill-ink: #a9d18c;
+  --hero-bg: #000000; --hero-ink: #f3f3f3; --hero-muted: #a4a4a4;
+  --map-dot: rgb(134 189 97 / .3); --pill-bg: rgb(116 163 82 / .16); --pill-ink: #a6ce8c;
 }
 :root[data-theme="dark"] .hero[data-state="disconnected"] {
-  --hero-bg: #212320; --hero-ink: #e6e8e4; --hero-muted: #a9aea6;
-  --map-dot: rgb(164 164 164 / .16); --pill-bg: #30332f; --pill-ink: #b9bdb6;
+  --map-dot: rgb(164 164 164 / .16); --pill-bg: rgb(164 164 164 / .16); --pill-ink: #a4a4a4;
 }
 :root[data-theme="dark"] .hero[data-state="connecting"],
 :root[data-theme="dark"] .hero[data-state="recovering"],
 :root[data-theme="dark"] .hero[data-state="starting"] {
-  --hero-bg: #1f271c; --hero-ink: #e7ede2; --hero-muted: #adb9a6;
-  --map-dot: rgb(134 189 97 / .2); --pill-bg: #2b3824; --pill-ink: #a6ce8c;
+  --map-dot: rgb(134 189 97 / .2); --pill-bg: rgb(116 163 82 / .14); --pill-ink: #a6ce8c;
 }
 :root[data-theme="dark"] .hero[data-state="waitrecovery"],
 :root[data-theme="dark"] .hero[data-state="waitnetwork"] {
-  --hero-bg: #2a2418; --hero-ink: #f0e7d6; --hero-muted: #c4b596;
-  --map-dot: rgb(224 162 60 / .2); --pill-bg: #3c321d; --pill-ink: #e8b45a;
+  --map-dot: rgb(224 162 60 / .2); --pill-bg: rgb(213 133 0 / .18); --pill-ink: #e8b45a;
 }
 :root[data-theme="dark"] .hero[data-state="unavailable"] {
-  --hero-bg: #2b1f1b; --hero-ink: #f3e5df; --hero-muted: #c9ada2;
-  --map-dot: rgb(224 122 95 / .18); --pill-bg: #3d2923; --pill-ink: #e8a48f;
+  --map-dot: rgb(224 122 95 / .18); --pill-bg: rgb(191 72 41 / .2); --pill-ink: #e8a48f;
 }
 
 .hero-main {
@@ -487,13 +480,13 @@ button svg { flex: none; }
   margin-top: 16px;
   max-width: 340px;
   padding: 10px 12px;
-  border: 1px solid rgb(255 255 255 / .08);
+  border: 1px solid rgb(255 255 255 / .12);
   border-radius: 10px;
-  background: rgb(19 19 19 / .86);
-  color: #f2f2f2;
+  background: rgb(0 0 0 / .82);
+  color: #f3f3f3;
 }
-.hero-loc .loc-main b { color: #f2f2f2; }
-.hero-loc .loc-main small { color: #b9b9b9; }
+.hero-loc .loc-main b { color: #f3f3f3; }
+.hero-loc .loc-main small { color: #a4a4a4; }
 .hero-loc .ping { margin-left: auto; color: #a6ce8c; font-size: 11px; font-weight: 650; }
 .hero-loc .flag { border-color: rgb(255 255 255 / .18); }
 
@@ -697,7 +690,7 @@ button svg { flex: none; }
 }
 .switch[aria-checked="true"] { background: var(--accent); }
 .switch[aria-checked="true"]::after { left: 17.5px; }
-:root[data-theme="dark"] .switch::after { background: #e4e4e4; }
+:root[data-theme="dark"] .switch::after { background: #f3f3f3; }
 
 .field { margin-top: 12px; }
 .field label { display: block; font-size: 10px; font-weight: 500; color: var(--faint); }
