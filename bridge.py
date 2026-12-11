@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 CLI = os.environ.get("ADGUARDVPN_CLI", "adguardvpn-cli")
+MASK_EMAIL = os.environ.get("VPNUI_MASK_EMAIL") == "1"  # для публичных скриншотов
 HERE = os.path.dirname(os.path.abspath(__file__))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 CLI_LOCK = threading.Lock()  # параллельные вызовы CLI конфликтуют — сериализуем
@@ -62,6 +63,8 @@ def parse_status(out):
         line = line.strip()
         if not line:
             continue
+        if "not logged in" in line.lower():
+            return {"state": "disconnected", "raw": line, "logged_out": True}
         for pat, state in STATUS_PATTERNS:
             m = re.match(pat, line)
             if m:
@@ -78,6 +81,9 @@ def parse_license(out):
     d = {"logged_in": "Logged in as" in out, "raw": out}
     m = re.search(r"Logged in as (.+)", out)
     d["email"] = m.group(1).strip() if m else ""
+    if MASK_EMAIL and d["email"]:
+        local, _, dom = d["email"].partition("@")
+        d["email"] = "%s••••@%s" % (local[0], dom) if dom else "••••"
     m = re.search(r"using the (\w+) version", out)
     d["kind"] = m.group(1).upper() if m else ""
     m = re.search(r"Up to (\d+) devices", out)
@@ -220,24 +226,51 @@ def login_start():
     def worker():
         env = dict(os.environ, LC_ALL="C")
         try:
-            p = subprocess.Popen([CLI, "login"], stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True,
+            import pty
+            import select
+            master, slave = pty.openpty()
+            p = subprocess.Popen([CLI, "login"], stdout=slave,
+                                 stderr=subprocess.STDOUT,
                                  env=env, stdin=subprocess.DEVNULL,
                                  start_new_session=True)
+            os.close(slave)
         except FileNotFoundError:
             LOGIN.update(stage="error", error="adguardvpn-cli не найден")
             return
-        for line in p.stdout:
-            line = ANSI.sub("", line).replace("\r", "").strip()
-            if not line:
+        buf = ""
+        deadline = time.time() + 300
+        while time.time() < deadline:
+            r, _, _ = select.select([master], [], [], 2)
+            if not r:
+                if p.poll() is not None:
+                    break
                 continue
-            LOGIN["log"].append(line)
-            m = re.search(r"available for (\d+) seconds: (\S+)", line)
-            if m:
-                LOGIN.update(stage="waiting", ttl=int(m.group(1)), link=m.group(2))
-            if "Successfully Logged in" in line or "already logged in" in line:
-                LOGIN["stage"] = "done"
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk.decode("utf-8", "replace")
+            while "\n" in buf:
+                line, buf = buf.split("\n", 1)
+                line = ANSI.sub("", line).replace("\r", "").strip()
+                if not line:
+                    continue
+                LOGIN["log"].append(line)
+                m = re.search(r"available for (\d+) seconds: (\S+)", line)
+                if m:
+                    LOGIN.update(stage="waiting", ttl=int(m.group(1)), link=m.group(2))
+                if "Successfully Logged in" in line or "already logged in" in line:
+                    LOGIN["stage"] = "done"
+        try:
+            os.close(master)
+        except OSError:
+            pass
         rc = p.wait()
+        line = ANSI.sub("", buf).replace("\r", "").strip()
+        if line:
+            LOGIN["log"].append(line)
         if LOGIN["stage"] not in ("done",):
             if rc == 0:
                 LOGIN["stage"] = "done"

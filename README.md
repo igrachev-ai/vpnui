@@ -11,12 +11,15 @@ GitHub Pages (состояние вымышлено) и локальный ре�
 > вымышлены; к реальному CLI интерфейс подключается только локально, через
 > `bridge.py`.
 
-<img src="screenshots/mobile-light.png" width="300" alt="Обзор на телефоне">
-<img src="screenshots/desktop-light.png" width="620" alt="Обзор на десктопе">
+Скриншоты — реальный режим: интерфейс управляет настоящим `adguardvpn-cli`
+(python3 bridge.py), почта замаскирована для публичности.
+
+<img src="screenshots/real-mobile-light.jpg" width="300" alt="Обзор на телефоне">
+<img src="screenshots/real-desktop-light.jpg" width="620" alt="Обзор на десктопе">
 
 Тёмная тема:
 
-<img src="screenshots/desktop-dark.png" width="620" alt="Обзор в тёмной теме">
+<img src="screenshots/real-desktop-dark.jpg" width="620" alt="Обзор в тёмной теме">
 
 ## Как устроен интерфейс
 
@@ -119,6 +122,8 @@ recovery, recovering, waiting network, unavailable, starting.
 - Real-режим с живым CLI v1.8.3: статус, 81 локация с живыми пингами, лицензия,
   `config show`, добавление/удаление исключений и переключение настроек —
   проверено на реальной машине; подключение в TUN требует запуска моста с sudo.
+- Полный цикл выхода и входа в real-режим: `logout` из UI, `login` с device-ссылкой
+  из вывода CLI, успешный вход определяется по «Successfully Logged in».
 
 ## Локально
 
