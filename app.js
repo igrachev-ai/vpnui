@@ -11,7 +11,7 @@ const SNAP = {
   license: {
     kind: 'premium',           // premium | free
     devices: 10,
-    date: '14.03.2027',
+    date: '25.09.2027',
     renews: false,
     trafficLeft: 12.4,
   },
@@ -109,7 +109,7 @@ const S = {
   theme: 'auto',
   view: 'status',              // status | locations | exclusions | settings | account
   state: 'connected',          // disconnected | connecting | connected | waitrecovery | recovering | waitnetwork | unavailable | starting
-  email: 'demo@example.com',
+  email: 'razor08@yandex.ru',
   license: { ...SNAP.license },
   locationId: 'de-fra',
   mode: 'tun',                 // tun | socks
@@ -150,6 +150,7 @@ const S = {
   advancedOpen: false,
   exportForce: false,
   loginLink: '',
+  sessionExpired: false,
   pending: null,
 };
 
@@ -435,6 +436,13 @@ function renderBanners() {
       <span class="banner-icon">${icon('alert', 17)}</span>
       <div><strong>Системный DNS не применился.</strong> VPN работает, но DNS остался прежним.</div>
       <button class="banner-action" type="button" data-action="dns-help">Что делать</button>
+    </div>`);
+  }
+  if (S.sessionExpired) {
+    out.push(`<div class="banner">
+      <span class="banner-icon">${icon('alert', 17)}</span>
+      <div><strong>Сессия истекла.</strong> Войдите снова, чтобы продолжить.</div>
+      <button class="banner-action" type="button" data-action="login">Войти снова</button>
     </div>`);
   }
   return out.join('');
@@ -972,6 +980,7 @@ function renderDemo() {
         <button class="demo-chip" type="button" data-action="demo-update" aria-pressed="${S.updateAvailable}">Обновление</button>
         <button class="demo-chip" type="button" data-action="demo-dns" aria-pressed="${S.dnsWarning}">DNS-предупреждение</button>
         <button class="demo-chip" type="button" data-action="demo-onboard" aria-pressed="${!S.onboarded}">Первый запуск</button>
+        <button class="demo-chip" type="button" data-action="demo-session" aria-pressed="${S.sessionExpired}">Сессия истекла</button>
       </div>
     </div>
     <div class="demo-group"><span>Тема</span>
@@ -1003,7 +1012,7 @@ function icon(name, size = 18) {
 
 /* ---------------- sheet / toast ---------------- */
 
-let loginTimer = null;
+let loginTimer = null, loginTtlTimer = null;
 function openSheet({ title, body = '', confirm = 'Готово', cancel = 'Отмена', danger = false, confirmClass = '', onConfirm = null, hideCancel = false }) {
   S.lastFocus = document.activeElement;
   S.pending = onConfirm;
@@ -1028,6 +1037,7 @@ function openSheet({ title, body = '', confirm = 'Готово', cancel = 'От�
 }
 function closeSheet() {
   if (loginTimer) { clearTimeout(loginTimer); loginTimer = null; }
+  if (loginTtlTimer) { clearInterval(loginTtlTimer); loginTtlTimer = null; }
   S.pending = null;
   $('#sheet-root').innerHTML = '';
   const f = S.lastFocus;
@@ -1058,31 +1068,61 @@ function newLoginLink() {
 }
 
 function login() {
-  S.loginLink = newLoginLink();
-  const link = S.loginLink;
-  openSheet({
-    title: 'Вход в аккаунт',
-    body: `<p>CLI напечатал ссылку и ждёт подтверждения в браузере. Откройте её на телефоне или компьютере.</p>
-      <div class="field"><label for="login-link">Ссылка для входа</label><input id="login-link" type="text" readonly value="${esc(link)}"></div>
-      <button class="btn-quiet" type="button" data-action="open-link" data-href="${esc(link)}">Открыть в браузере</button>
-      <button class="btn-quiet" type="button" data-action="copy" data-copy="${esc(link)}">Скопировать ссылку</button>
-      <p class="note"><span class="spinner"></span> Ожидание подтверждения. CLI проверяет вход сам — нажимать ничего не нужно.</p>
-      <p class="note">Ссылка действует 1799 секунд. Новую ссылку даёт повторный запуск входа.</p>`,
-    confirm: 'Отменить',
-    confirmClass: 'btn-soft',
-    hideCancel: true,
-    onConfirm: closeSheet,
-  });
-  loginTimer = setTimeout(completeLogin, 12000);
+  if (!S.loginLink) S.loginLink = newLoginLink();
+  renderLoginSheet('wait');
+}
+
+function renderLoginSheet(mode) {
+  const link = S.loginLink || newLoginLink();
+  S.loginLink = link;
+  const e = esc(link);
+  const linkBlock = `<div class="field"><label for="login-link">Ссылка для входа</label><input id="login-link" type="text" readonly value="${e}"></div>
+    <div><button class="btn-quiet" type="button" data-action="open-link" data-href="${e}">Открыть в браузере</button> <button class="btn-quiet" type="button" data-action="copy" data-copy="${e}">Скопировать</button></div>`;
+  const chip = (v, t) => `<button class="demo-chip" type="button" data-action="auth-state" data-v="${v}" aria-pressed="${mode === v}">${t}</button>`;
+  let body, confirmLabel, confirmClass = 'btn-soft', cancel = 'Отмена', hideCancel = false, onConfirm = closeSheet;
+  if (mode === 'expired') {
+    body = `<p>Ссылка истекла. CLI отдаёт новую при повторном входе.</p>${linkBlock}`;
+    confirmLabel = 'Новая ссылка'; confirmClass = 'btn-primary';
+    onConfirm = () => { closeSheet(); S.loginLink = newLoginLink(); renderLoginSheet('wait'); };
+  } else if (mode === 'browserfail') {
+    body = `<p>Не удалось войти через браузер. Попробуйте ещё раз.</p>${linkBlock}`;
+    confirmLabel = 'Повторить'; confirmClass = 'btn-primary';
+    onConfirm = () => { closeSheet(); renderLoginSheet('wait'); };
+  } else if (mode === 'toomany') {
+    body = `<p>Вход временно недоступен: слишком много попыток. Попробуйте позже.</p>${linkBlock}`;
+    confirmLabel = 'Повторить'; confirmClass = 'btn-primary';
+    onConfirm = () => { closeSheet(); renderLoginSheet('wait'); };
+  } else {
+    body = `<p>CLI запросил ссылку и ждёт подтверждения в браузере. Ссылка будет доступна <b id="login-ttl">600</b> с:</p>${linkBlock}
+      <p class="note"><span class="spinner"></span> Ожидание подтверждения — CLI проверяет сам, нажимать ничего не нужно.</p>`;
+    confirmLabel = 'Отменить'; hideCancel = true;
+  }
+  body += `<div class="demo-chips" style="margin-top:12px">${chip('wait', 'Ожидание')}${chip('success', 'Успех')}${chip('expired', 'Ссылка истекла')}${chip('browserfail', 'Ошибка браузера')}${chip('toomany', 'Лимит попыток')}</div>`;
+  clearInterval(loginTtlTimer); loginTtlTimer = null;
+  clearTimeout(loginTimer); loginTimer = null;
+  openSheet({ title: 'Вход в аккаунт', body, confirm: confirmLabel, cancel, confirmClass, hideCancel, onConfirm });
+  if (mode === 'wait') {
+    let ttl = 600;
+    loginTtlTimer = setInterval(() => {
+      const el = document.getElementById('login-ttl');
+      if (!el) { clearInterval(loginTtlTimer); return; }
+      el.textContent = String(ttl);
+      if (ttl <= 0) { clearInterval(loginTtlTimer); renderLoginSheet('expired'); }
+      ttl -= 1;
+    }, 1000);
+    loginTimer = setTimeout(completeLogin, 12000);
+  }
 }
 
 function completeLogin() {
   loginTimer = null;
   if (!document.querySelector('#sheet-root .sheet')) return;
-  S.email = 'demo@example.com';
+  S.email = 'razor08@yandex.ru';
+  S.sessionExpired = false;
+  S.loginLink = '';
   closeSheet();
   render();
-  toast('Вход выполнен');
+  toast('Вы вошли в аккаунт');
 }
 
 function logout() {
@@ -1560,6 +1600,13 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (a === 'copy') return copyText(t.dataset.copy || '');
+  if (a === 'auth-state') {
+    clearInterval(loginTtlTimer); clearTimeout(loginTimer); loginTimer = null;
+    if (t.dataset.v === 'success') { completeLogin(); return; }
+    if (t.dataset.v === 'wait') { S.loginLink = ''; renderLoginSheet('wait'); return; }
+    renderLoginSheet(t.dataset.v);
+    return;
+  }
   if (a === 'ob-routing') {
     S.obRouting = t.dataset.v;
     document.querySelectorAll('[data-action="ob-routing"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S.obRouting)));
@@ -1568,8 +1615,8 @@ document.addEventListener('click', (e) => {
   if (a === 'ob-dns') { S.obDns = !S.obDns; t.setAttribute('aria-checked', String(S.obDns)); return; }
   if (a === 'ob-telemetry') { S.obTelemetry = !S.obTelemetry; t.setAttribute('aria-checked', String(S.obTelemetry)); return; }
 
-  if (a === 'demo-state') { S.state = t.dataset.v; if (!S.email && S.state !== 'disconnected') S.email = 'demo@example.com'; render(); return; }
-  if (a === 'demo-account') { S.email = t.dataset.v === 'in' ? 'demo@example.com' : null; if (!S.email) S.state = 'disconnected'; render(); return; }
+  if (a === 'demo-state') { S.state = t.dataset.v; if (!S.email && S.state !== 'disconnected') { S.email = 'razor08@yandex.ru'; S.sessionExpired = false; } render(); return; }
+  if (a === 'demo-account') { S.email = t.dataset.v === 'in' ? 'razor08@yandex.ru' : null; S.sessionExpired = false; if (!S.email) S.state = 'disconnected'; render(); return; }
   if (a === 'demo-license') {
     const v = t.dataset.v;
     S.license.kind = v === 'premium' || v === 'fixed' ? 'premium' : 'free';
@@ -1589,6 +1636,11 @@ document.addEventListener('click', (e) => {
   if (a === 'demo-update') { S.updateAvailable = !S.updateAvailable; render(); return; }
   if (a === 'demo-dns') { S.dnsWarning = !S.dnsWarning; render(); return; }
   if (a === 'demo-onboard') { S.onboarded = !S.onboarded; if (!S.onboarded) S.state = 'disconnected'; render(); return; }
+  if (a === 'demo-session') {
+    if (S.sessionExpired) { S.sessionExpired = false; S.email = 'razor08@yandex.ru'; }
+    else { S.sessionExpired = true; S.email = ''; }
+    render(); return;
+  }
   if (a === 'demo-theme') { S.theme = t.dataset.v; render(); return; }
 
   if (a === 'sheet-backdrop') { if (e.target === t) closeSheet(); return; }
@@ -1672,6 +1724,7 @@ if (schemeQuery) {
   if (q.get('virtual') === '1') { S.virtual = true; S.locationId = 'ru-mow'; }
   if (q.get('update') === '0') S.updateAvailable = false;
   if (q.get('dns') === '1') S.dnsWarning = true;
+  if (q.get('expired') === '1') { S.sessionExpired = true; S.email = ''; }
   if (q.get('onboard') === '1') { S.onboarded = false; S.state = 'disconnected'; }
   if (q.get('mode') === 'socks') S.mode = 'socks';
   const em = q.get('exmode');
