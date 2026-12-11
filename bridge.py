@@ -447,13 +447,13 @@ class Handler(BaseHTTPRequestHandler):
                     args += ["-l", str(body["q"])]
                 if os.geteuid() != 0:
                     # привилегии только на запуск сервиса: sudo NOPASSWD на сам CLI
-                    rc0, out0 = run(["-n", "true"], timeout=15, cmd_override=["sudo"])
+                    rc0, _ = run(["-n", CLI, "--version"], timeout=15, cmd_override=["sudo"])
                     if rc0 != 0:
                         return self.send_json({"ok": False, "needSudo": True,
                                                "error": "Нет NOPASSWD для adguardvpn-cli: добавь в /etc/sudoers.d "
                                                         "строку '<user> ALL=(ALL) NOPASSWD: <путь к adguardvpn-cli>' "
-                                                        "или запусти мост через sudo"}, 401)
-                    rc, out = run(["-n"] + [CLI] + args, timeout=120, cmd_override=["sudo"])
+                                                        "(нужны оба пути — симлинк и Cellar) или запусти мост через sudo"}, 401)
+                    rc, out = run(["-n", CLI] + args, timeout=120, cmd_override=["sudo"])
                 else:
                     rc, out = run(args, timeout=120)
                 return self.send_json({"ok": rc == 0, "output": out, **({"error": out} if rc else {})},
