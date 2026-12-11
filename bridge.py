@@ -28,13 +28,14 @@ CLI_LOCK = threading.Lock()  # параллельные вызовы CLI кон�
 
 # ---------------------------------------------------------------- CLI-обвязка
 
-def run(args, timeout=90):
-    """Запуск adguardvpn-cli; возврат (exit_code, чистый вывод)."""
+def run(args, timeout=90, cmd_override=None):
+    """Запуск adguardvpn-cli (или другой команды); возврат (exit_code, чистый вывод)."""
     env = dict(os.environ, LC_ALL="C")
     t0 = time.time()
+    cmd = (cmd_override if cmd_override is not None else [CLI]) + list(args)
     try:
         with CLI_LOCK:
-            p = subprocess.run([CLI] + args, capture_output=True, text=True,
+            p = subprocess.run(cmd, capture_output=True, text=True,
                                env=env, timeout=timeout, stdin=subprocess.DEVNULL,
                                start_new_session=True)  # без этого CLI может ждать угасающий tty
     except FileNotFoundError:
@@ -439,23 +440,22 @@ class Handler(BaseHTTPRequestHandler):
         body = self.read_json()
         try:
             if path == "/api/connect":
-                if os.geteuid() != 0:
-                    try:
-                        p = subprocess.run(["sudo", "-n", "true"], capture_output=True, text=True,
-                                           timeout=10, stdin=subprocess.DEVNULL, start_new_session=True)
-                        sudo_ok = p.returncode == 0
-                    except Exception:
-                        sudo_ok = False
-                    if not sudo_ok:
-                        return self.send_json({"ok": False, "needSudo": True,
-                                               "error": "VPN-сервис в TUN-режиме стартует через sudo, а терминала у моста нет. "
-                                                        "Перезапусти мост с правами root: sudo python3 bridge.py"}, 401)
                 args = ["connect"]
                 if body.get("fastest"):
                     args.append("-f")
                 elif body.get("q"):
                     args += ["-l", str(body["q"])]
-                rc, out = run(args, timeout=120)
+                if os.geteuid() != 0:
+                    # привилегии только на запуск сервиса: sudo NOPASSWD на сам CLI
+                    rc0, out0 = run(["-n", "true"], timeout=15, cmd_override=["sudo"])
+                    if rc0 != 0:
+                        return self.send_json({"ok": False, "needSudo": True,
+                                               "error": "Нет NOPASSWD для adguardvpn-cli: добавь в /etc/sudoers.d "
+                                                        "строку '<user> ALL=(ALL) NOPASSWD: <путь к adguardvpn-cli>' "
+                                                        "или запусти мост через sudo"}, 401)
+                    rc, out = run(["-n"] + [CLI] + args, timeout=120, cmd_override=["sudo"])
+                else:
+                    rc, out = run(args, timeout=120)
                 return self.send_json({"ok": rc == 0, "output": out, **({"error": out} if rc else {})},
                                       200 if rc == 0 else 500)
             if path == "/api/disconnect":
