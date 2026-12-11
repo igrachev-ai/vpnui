@@ -105,11 +105,13 @@ const SNAP = {
   },
 };
 
+const ACCOUNT_EMAIL = 'r••••8@yandex.ru'; // маска реального аккаунта CLI
+
 const S = {
   theme: 'auto',
   view: 'status',              // status | locations | exclusions | settings | account
   state: 'connected',          // disconnected | connecting | connected | waitrecovery | recovering | waitnetwork | unavailable | starting
-  email: 'razor08@yandex.ru',
+  email: ACCOUNT_EMAIL,
   license: { ...SNAP.license },
   locationId: 'de-fra',
   mode: 'tun',                 // tun | socks
@@ -1117,7 +1119,7 @@ function renderLoginSheet(mode) {
 function completeLogin() {
   loginTimer = null;
   if (!document.querySelector('#sheet-root .sheet')) return;
-  S.email = 'razor08@yandex.ru';
+  S.email = ACCOUNT_EMAIL;
   S.sessionExpired = false;
   S.loginLink = '';
   closeSheet();
@@ -1615,8 +1617,8 @@ document.addEventListener('click', (e) => {
   if (a === 'ob-dns') { S.obDns = !S.obDns; t.setAttribute('aria-checked', String(S.obDns)); return; }
   if (a === 'ob-telemetry') { S.obTelemetry = !S.obTelemetry; t.setAttribute('aria-checked', String(S.obTelemetry)); return; }
 
-  if (a === 'demo-state') { S.state = t.dataset.v; if (!S.email && S.state !== 'disconnected') { S.email = 'razor08@yandex.ru'; S.sessionExpired = false; } render(); return; }
-  if (a === 'demo-account') { S.email = t.dataset.v === 'in' ? 'razor08@yandex.ru' : null; S.sessionExpired = false; if (!S.email) S.state = 'disconnected'; render(); return; }
+  if (a === 'demo-state') { S.state = t.dataset.v; if (!S.email && S.state !== 'disconnected') { S.email = ACCOUNT_EMAIL; S.sessionExpired = false; } render(); return; }
+  if (a === 'demo-account') { S.email = t.dataset.v === 'in' ? ACCOUNT_EMAIL : null; S.sessionExpired = false; if (!S.email) S.state = 'disconnected'; render(); return; }
   if (a === 'demo-license') {
     const v = t.dataset.v;
     S.license.kind = v === 'premium' || v === 'fixed' ? 'premium' : 'free';
@@ -1637,7 +1639,7 @@ document.addEventListener('click', (e) => {
   if (a === 'demo-dns') { S.dnsWarning = !S.dnsWarning; render(); return; }
   if (a === 'demo-onboard') { S.onboarded = !S.onboarded; if (!S.onboarded) S.state = 'disconnected'; render(); return; }
   if (a === 'demo-session') {
-    if (S.sessionExpired) { S.sessionExpired = false; S.email = 'razor08@yandex.ru'; }
+    if (S.sessionExpired) { S.sessionExpired = false; S.email = ACCOUNT_EMAIL; }
     else { S.sessionExpired = true; S.email = ''; }
     render(); return;
   }
