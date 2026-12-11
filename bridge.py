@@ -397,7 +397,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/health":
                 cur, ver = version_info()
                 rc, _ = run(["status"], timeout=20)
-                return self.send_json({"ok": True, "cli": CLI, "version": ver, "cliReachable": rc != 127})
+                return self.send_json({"ok": True, "cli": CLI, "version": ver, "cliReachable": rc != 127,
+                                       "root": os.geteuid() == 0})
             if path == "/api/status":
                 rc, out = run(["status"], timeout=30)
                 if rc == 127:
