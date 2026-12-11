@@ -106,6 +106,9 @@ const SNAP = {
 };
 
 const ACCOUNT_EMAIL = 'r••••8@yandex.ru'; // маска реального аккаунта CLI
+let REAL = false;               // true = работаем от bridge.py / настоящего CLI
+let REAL_POLL = null;
+let DEMO_PARAM = null;          // '1' = показать демо-панель (?demo=1)
 
 const S = {
   theme: 'auto',
@@ -358,7 +361,11 @@ function render() {
   renderChrome();
   $('#banners').innerHTML = renderBanners();
   $('#view').innerHTML = renderView();
-  $('#demo-body').innerHTML = renderDemo();
+  const demoRoot = document.querySelector('details.demo');
+  const demoOn = !REAL && DEMO_PARAM === '1';
+  if (demoRoot) demoRoot.hidden = !demoOn;
+  $('#demo-body').innerHTML = demoOn ? renderDemo() : '';
+  saveDemo();
 }
 
 function renderChrome() {
@@ -983,6 +990,7 @@ function renderDemo() {
         <button class="demo-chip" type="button" data-action="demo-dns" aria-pressed="${S.dnsWarning}">DNS-предупреждение</button>
         <button class="demo-chip" type="button" data-action="demo-onboard" aria-pressed="${!S.onboarded}">Первый запуск</button>
         <button class="demo-chip" type="button" data-action="demo-session" aria-pressed="${S.sessionExpired}">Сессия истекла</button>
+        <button class="demo-chip" type="button" data-action="demo-reset">Сбросить демо</button>
       </div>
     </div>
     <div class="demo-group"><span>Тема</span>
@@ -1070,6 +1078,7 @@ function newLoginLink() {
 }
 
 function login() {
+  if (REAL) return realLogin();
   if (!S.loginLink) S.loginLink = newLoginLink();
   renderLoginSheet('wait');
 }
@@ -1119,6 +1128,7 @@ function renderLoginSheet(mode) {
 function completeLogin() {
   loginTimer = null;
   if (!document.querySelector('#sheet-root .sheet')) return;
+  if (REAL) { closeSheet(); pullReal(); toast('Вы вошли в аккаунт'); return; }
   S.email = ACCOUNT_EMAIL;
   S.sessionExpired = false;
   S.loginLink = '';
@@ -1135,6 +1145,7 @@ function logout() {
     danger: true,
     onConfirm: () => {
       closeSheet();
+      if (REAL) { realLogout(); return; }
       S.email = null;
       S.state = 'disconnected';
       render();
@@ -1186,6 +1197,7 @@ function connect() {
 }
 
 function doConnect() {
+  if (REAL) return realConnect();
   S.state = 'connecting';
   render();
   setTimeout(() => {
@@ -1197,6 +1209,7 @@ function doConnect() {
 }
 
 function disconnect() {
+  if (REAL) return realDisconnect();
   const wasUp = isUp() || S.state === 'connecting';
   S.state = 'disconnected';
   render();
@@ -1216,6 +1229,7 @@ function selectLocation(id) {
       closeSheet();
       S.locationId = id;
       S.virtual = !!l.virtual;
+      if (REAL) { realConnect(id); return; }
       if (up) {
         S.state = 'connecting'; render();
         setTimeout(() => { if (S.state !== 'connecting') return; S.state = 'connected'; render(); }, 1100);
@@ -1244,6 +1258,7 @@ function setMode(v) {
     onConfirm: () => {
       closeSheet();
       S.mode = v;
+      if (REAL) { realSetting('mode', v, 'Режим изменён'); return; }
       if (up) {
         S.state = 'connecting'; render();
         setTimeout(() => { if (S.state !== 'connecting') return; S.state = 'connected'; render(); }, 1100);
@@ -1267,6 +1282,7 @@ function changeSetting(key, value) {
     confirm: 'Применить',
     onConfirm: () => {
       closeSheet();
+      if (REAL) { realSetting(key, value, 'Применено'); return; }
       S[key] = value;
       S.configured[key] = true;
       if (key === 'channel') {
@@ -1299,6 +1315,7 @@ function toggleSetting(key) {
     confirm: v ? 'Включить' : 'Выключить',
     onConfirm: () => {
       closeSheet();
+      if (REAL) { realSetting(key, v, 'Применено'); return; }
       S[key] = v;
       S.configured[key] = true;
       render();
@@ -1350,6 +1367,7 @@ function editText(key) {
         if (v.toLowerCase() === 'default') v = '';
       }
       closeSheet();
+      if (REAL) { realSetting(key, v, 'Сохранено'); return; }
       S[key] = v;
       S.configured[key] = true;
       render();
@@ -1382,6 +1400,7 @@ function editSocks() {
       if (!isLoopbackHost(h) && (!u || !pw)) { sheetError('Для нелокального хоста нужны логин и пароль.'); return; }
       closeSheet();
       S.socks = { host: h, port: p, user: u, pass: pw };
+      if (REAL) { realSocks(h, p, u, pw); return; }
       render();
       toast('SOCKS сохранён');
     },
@@ -1396,6 +1415,7 @@ function updateApp() {
     danger: true,
     onConfirm: () => {
       closeSheet();
+      if (REAL) { realUpdate(); return; }
       S.updateAvailable = false;
       SNAP.version = SNAP.updateVersion;
       if (S.state === 'connected') {
@@ -1422,6 +1442,12 @@ function checkUpdate() {
 }
 
 function exportLogs() {
+  if (REAL) {
+    apiCall('/export-logs', { force: !!S.exportForce })
+      .then((j) => toast(j.output || 'Логи выгружены'))
+      .catch((e) => toast(e.message));
+    return;
+  }
   openSheet({
     title: 'Выгрузить логи',
     body: `<p>CLI соберёт логи и config.txt в zip-архив. В config.txt нет пароля SOCKS.</p>
@@ -1510,6 +1536,7 @@ function addExclusions() {
   if (added.length) toast(`Добавлено: ${added.length}`);
   else if (invalid.length) toast('Проверьте формат');
   else toast('Уже в списке');
+  if (REAL && added.length) realExAdd(added);
   requestAnimationFrame(() => document.querySelector('#ex-input')?.focus());
 }
 
@@ -1570,7 +1597,7 @@ document.addEventListener('click', (e) => {
       title: m === 'selective' ? 'Выборочный режим?' : 'Общий режим?',
       body: `<p>${m === 'selective' ? 'Через VPN пойдёт только список исключений.' : 'Через VPN пойдёт весь трафик, кроме списка.'}</p><p style="color:var(--faint)">У каждого режима свой список.</p>`,
       confirm: 'Переключить',
-      onConfirm: () => { closeSheet(); S.exclusionsMode = m; S.exViewMode = m; S.exError = ''; render(); toast('Режим изменён'); },
+      onConfirm: () => { closeSheet(); if (REAL) { realExMode(m); return; } S.exclusionsMode = m; S.exViewMode = m; S.exError = ''; render(); toast('Режим изменён'); },
     });
     return;
   }
@@ -1580,15 +1607,20 @@ document.addEventListener('click', (e) => {
     const add = EX_PRESETS[t.dataset.preset] || [];
     const list = S.ex[S.exViewMode];
     const before = list.length;
+    const toAdd = add.filter((v) => !list.includes(v));
     add.forEach((v) => { if (!list.includes(v)) list.push(v); });
     S.exError = '';
     render();
+    if (REAL && toAdd.length) realExAdd(toAdd);
     const n = list.length - before;
     toast(n ? `Добавлено ${n} ${plural(n, ['правило', 'правила', 'правил'])}` : 'Уже в списке');
     return;
   }
   if (a === 'ex-remove') {
-    S.ex[S.exViewMode].splice(Number(t.dataset.i), 1); S.exError = ''; render(); toast('Удалено'); return;
+    const removed = S.ex[S.exViewMode].splice(Number(t.dataset.i), 1)[0];
+    S.exError = ''; render(); toast('Удалено');
+    if (REAL && removed) realExRemove([removed]);
+    return;
   }
   if (a === 'ex-clear') {
     const label = exLabel(S.exViewMode);
@@ -1597,7 +1629,7 @@ document.addEventListener('click', (e) => {
       body: `<p>Все правила списка «${label}» будут удалены. Активный режим не изменится.</p>`,
       confirm: 'Очистить',
       danger: true,
-      onConfirm: () => { closeSheet(); S.ex[S.exViewMode] = []; S.exError = ''; render(); toast('Список очищен'); },
+      onConfirm: () => { closeSheet(); if (REAL) { realExClear(S.exViewMode); return; } S.ex[S.exViewMode] = []; S.exError = ''; render(); toast('Список очищен'); },
     });
     return;
   }
@@ -1642,6 +1674,11 @@ document.addEventListener('click', (e) => {
     if (S.sessionExpired) { S.sessionExpired = false; S.email = ACCOUNT_EMAIL; }
     else { S.sessionExpired = true; S.email = ''; }
     render(); return;
+  }
+  if (a === 'demo-reset') {
+    try { localStorage.removeItem('vpnui-demo'); } catch (e) { /* storage disabled */ }
+    location.href = location.pathname + '?demo=1' + (S.theme !== 'auto' ? '&theme=' + S.theme : '');
+    return;
   }
   if (a === 'demo-theme') { S.theme = t.dataset.v; render(); return; }
 
@@ -1736,4 +1773,277 @@ if (schemeQuery) {
   if (S.license.kind === 'free') { const cur = SNAP.locations.find((l) => l.id === S.locationId); if (cur && cur.premium) S.locationId = 'fastest'; }
 })();
 
-render();
+/* ---------------- real mode: bridge.py (настоящий adguardvpn-cli) ---------------- */
+
+function apiCall(path, body) {
+  const opt = body === undefined
+    ? { cache: 'no-store' }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
+  return fetch('api' + path, opt)
+    .then((r) => r.json()
+      .then((j) => ({ ok: r.ok && j.ok !== false, j }))
+      .catch(() => ({ ok: false, j: { error: 'Мост не ответил' } })))
+    .then(({ ok, j }) => {
+      if (!ok) { const e = new Error(j.error || 'Ошибка моста'); e.needSudo = j.needSudo; throw e; }
+      return j;
+    });
+}
+
+function ruDate(iso) {
+  if (!iso) return '';
+  const p = String(iso).split('-');
+  return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : iso;
+}
+
+function applyRealStatus(st) {
+  if (!st) return;
+  if (st.state) S.state = st.state;
+  if (st.mode === 'socks' || st.mode === 'tun') S.mode = st.mode;
+  S.virtual = /Virtual/i.test(st.raw || '');
+  if (st.location) {
+    const m = SNAP.locations.find((l) => l.id !== 'fastest' && (st.location.includes(l.en) || st.location.includes(l.city)));
+    if (m) S.locationId = m.id;
+  }
+}
+
+function applyRealLicense(l) {
+  if (l.logged_in) { S.email = l.email || ACCOUNT_EMAIL; S.sessionExpired = false; }
+  else { S.email = ''; }
+  S.license.kind = l.kind === 'PREMIUM' ? 'premium' : 'free';
+  if (l.devices != null) S.license.devices = l.devices;
+  if (l.date) S.license.date = ruDate(l.date);
+  S.license.renews = !!l.renews;
+  if (l.trafficLeft != null) S.license.trafficLeft = l.trafficLeft;
+}
+
+function applyRealConfig(c) {
+  if (!c) return;
+  if (c.mode === 'tun' || c.mode === 'socks') S.mode = c.mode;
+  if (c.socksPort != null) S.socks.port = c.socksPort;
+  if (c.socksHost != null) S.socks.host = c.socksHost;
+  if (c.socksUser != null) S.socks.user = c.socksUser;
+  if (c.dns != null) S.dns = c.dns;
+  if (c.channel != null) S.channel = c.channel;
+  if (c.protocol != null) S.protocol = c.protocol;
+  ['postQuantum', 'systemDns', 'crash', 'telemetry', 'hints', 'debug', 'notifications', 'tcpEarlyAck', 'preresolve'].forEach((k) => {
+    if (typeof c[k] === 'boolean') S[k] = c[k];
+  });
+  if (c.tunName != null) S.tunName = c.tunName;
+}
+
+function applyRealExclusions(e) {
+  if (!e) return;
+  if (['general', 'selective'].includes(e.mode)) { S.exclusionsMode = e.mode; S.exViewMode = e.mode; }
+  if (Array.isArray(e.general)) S.ex.general = e.general.slice();
+  if (Array.isArray(e.selective)) S.ex.selective = e.selective.slice();
+}
+
+function applyRealLocations(list) {
+  const fastest = SNAP.locations.find((l) => l.id === 'fastest');
+  SNAP.locations = [fastest || { id: 'fastest', iso: 'A', country: 'Авто', city: 'Самая быстрая', en: 'Fastest', ping: 0, virtual: false }].concat(list);
+  if (!SNAP.locations.some((l) => l.id === S.locationId)) S.locationId = 'fastest';
+}
+
+function applyRealUpdate(u) {
+  if (!u) return;
+  S.updateAvailable = !!u.available;
+  if (u.version) SNAP.updateVersion = u.version;
+  const m = /(\d+\.\d+\.\d+)/.exec(u.current || '');
+  if (m) SNAP.version = m[1];
+}
+
+function pullReal() {
+  return Promise.all([
+    apiCall('/status').catch(() => null),
+    apiCall('/license').catch(() => null),
+    apiCall('/config').catch(() => null),
+    apiCall('/exclusions').catch(() => null),
+    apiCall('/locations').catch(() => null),
+    apiCall('/check-update').catch(() => null),
+  ]).then(([st, lic, cfg, ex, locs, upd]) => {
+    if (locs && Array.isArray(locs.locations) && locs.locations.length) applyRealLocations(locs.locations);
+    applyRealStatus(st);
+    applyRealLicense(lic);
+    applyRealConfig(cfg);
+    applyRealExclusions(ex);
+    applyRealUpdate(upd);
+    render();
+  });
+}
+
+function pollStatusOnce() {
+  return apiCall('/status').then((st) => { applyRealStatus(st); render(); }).catch(() => {});
+}
+
+function realConnect(id) {
+  if (!id) id = S.locationId;
+  const l = loc(id);
+  S.state = 'connecting'; render();
+  const body = (!l || id === 'fastest') ? { fastest: true } : { q: l.q || l.en };
+  apiCall('/connect', body)
+    .then(() => { toast('Подключение…'); pollStatusOnce(); })
+    .catch((e) => {
+      S.state = 'disconnected'; render();
+      toast(e.needSudo ? 'Нужен root: запусти мост командой sudo python3 bridge.py' : e.message);
+    });
+}
+
+function realDisconnect() {
+  apiCall('/disconnect', {})
+    .then(() => { toast('Отключаю…'); pullReal(); })
+    .catch((e) => toast(e.message));
+}
+
+function realSetting(key, value, msg) {
+  apiCall('/settings', { key, value })
+    .then(() => { toast(msg || 'Применено'); return apiCall('/config').then((c) => { applyRealConfig(c); render(); }); })
+    .catch((e) => { toast(e.message); apiCall('/config').then((c) => { applyRealConfig(c); render(); }).catch(() => {}); });
+}
+
+function realSocks(h, p, u, pw) {
+  const jobs = [];
+  if (h !== undefined) jobs.push(apiCall('/settings', { key: 'socksHost', value: h }));
+  if (p !== undefined) jobs.push(apiCall('/settings', { key: 'socksPort', value: p }));
+  if (u) jobs.push(apiCall('/settings', { key: 'socksUser', value: u }));
+  if (pw) jobs.push(apiCall('/settings', { key: 'socksPass', value: pw }));
+  if (!u && !pw) jobs.push(apiCall('/settings', { key: 'socksClearAuth', value: true }));
+  Promise.all(jobs)
+    .then(() => { toast('SOCKS сохранён'); return apiCall('/config').then((c) => { applyRealConfig(c); render(); }); })
+    .catch((e) => toast(e.message));
+}
+
+function pullEx() {
+  return apiCall('/exclusions').then((e) => { applyRealExclusions(e); render(); }).catch((e) => toast(e.message));
+}
+
+function realExAdd(items) {
+  apiCall('/exclusions', { op: 'add', domains: items, mode: S.exViewMode })
+    .then(pullEx).catch((e) => { toast(e.message); pullEx(); });
+}
+function realExRemove(items) {
+  apiCall('/exclusions', { op: 'remove', domains: items, mode: S.exViewMode })
+    .then(pullEx).catch((e) => { toast(e.message); pullEx(); });
+}
+function realExClear(mode) {
+  apiCall('/exclusions', { op: 'clear', mode: mode })
+    .then(pullEx).catch((e) => { toast(e.message); pullEx(); });
+}
+function realExMode(m) {
+  apiCall('/exclusions', { op: 'mode', mode: m })
+    .then(() => { S.exclusionsMode = m; S.exViewMode = m; render(); toast('Режим изменён'); })
+    .catch((e) => toast(e.message));
+}
+
+function realLogout() {
+  apiCall('/logout', {})
+    .then(() => { toast('Вы вышли'); return pullReal(); })
+    .catch((e) => toast(e.message));
+}
+
+function realUpdate() {
+  toast('Обновляю…');
+  apiCall('/update', {})
+    .then(() => { toast('Обновлено'); return pullReal(); })
+    .catch((e) => toast(e.message));
+}
+
+function realLogin() {
+  openSheet({
+    title: 'Вход в аккаунт',
+    body: `<p id="rl-note">CLI запускает вход…</p>
+      <div id="rl-linkbox" hidden>
+        <div class="field"><label for="rl-link">Ссылка для входа</label><input id="rl-link" type="text" readonly value=""></div>
+        <div><button class="btn-quiet" type="button" data-action="open-link" data-href="">Открыть в браузере</button> <button class="btn-quiet" type="button" data-action="copy" data-copy="">Скопировать</button></div>
+      </div>
+      <p class="note" id="rl-wait"><span class="spinner"></span> Ожидание подтверждения в браузере.</p>`,
+    confirm: 'Закрыть',
+    confirmClass: 'btn-soft',
+    hideCancel: true,
+    onConfirm: () => { if (loginTtlTimer) { clearInterval(loginTtlTimer); loginTtlTimer = null; } closeSheet(); },
+  });
+  apiCall('/login', {}).catch((e) => { const t = document.getElementById('rl-note'); if (t) t.textContent = e.message; });
+  if (loginTtlTimer) clearInterval(loginTtlTimer);
+  loginTtlTimer = setInterval(() => {
+    apiCall('/login/state').then((j) => {
+      if (j.link) {
+        const i = document.getElementById('rl-link');
+        if (i && i.value !== j.link) {
+          i.value = j.link;
+          const box = document.getElementById('rl-linkbox');
+          if (box) {
+            box.hidden = false;
+            const ob = box.querySelector('[data-action="open-link"]');
+            const cb = box.querySelector('[data-action="copy"]');
+            if (ob) ob.dataset.href = j.link;
+            if (cb) cb.dataset.copy = j.link;
+          }
+        }
+        const t = document.getElementById('rl-note');
+        if (t && j.ttl) t.textContent = `CLI ждёт подтверждения в браузере. Ссылка будет доступна ${j.ttl} с:`;
+      }
+      if (j.stage === 'done') {
+        if (loginTtlTimer) { clearInterval(loginTtlTimer); loginTtlTimer = null; }
+        closeSheet(); pullReal(); toast('Вы вошли в аккаунт');
+      }
+      if (j.stage === 'error') {
+        const t = document.getElementById('rl-note');
+        if (t) t.textContent = j.error || 'Не удалось войти';
+        const w = document.getElementById('rl-wait');
+        if (w) w.hidden = true;
+      }
+    }).catch(() => {});
+  }, 1000);
+}
+
+/* ---------------- демо-персист (реальное состояние — источник истины в CLI) ---------------- */
+
+const DEMO_KEY = 'vpnui-demo';
+const DEMO_FIELDS = ['locationId', 'mode', 'protocol', 'channel', 'dns', 'systemDns', 'postQuantum',
+  'hints', 'debug', 'notifications', 'telemetry', 'crash', 'tcpEarlyAck', 'preresolve',
+  'tunName', 'routing', 'ipFamily', 'exclusionsMode'];
+
+function saveDemo() {
+  if (REAL) return;
+  try {
+    const o = {};
+    DEMO_FIELDS.forEach((k) => { o[k] = S[k]; });
+    o.socks = S.socks;
+    o.ex = S.ex;
+    o.license = { kind: S.license.kind, renews: S.license.renews };
+    localStorage.setItem(DEMO_KEY, JSON.stringify(o));
+  } catch (e) { /* storage disabled */ }
+}
+
+function loadDemo() {
+  if (REAL) return;
+  try {
+    const o = JSON.parse(localStorage.getItem(DEMO_KEY) || 'null');
+    if (!o) return;
+    DEMO_FIELDS.forEach((k) => { if (k in o && o[k] !== undefined) S[k] = o[k]; });
+    if (o.socks) S.socks = Object.assign({}, S.socks, o.socks);
+    if (o.ex && Array.isArray(o.ex.general) && Array.isArray(o.ex.selective)) S.ex = { general: o.ex.general, selective: o.ex.selective };
+    if (o.license) S.license = Object.assign({}, S.license, o.license);
+    if (['general', 'selective'].includes(S.exclusionsMode)) S.exViewMode = S.exclusionsMode;
+  } catch (e) { /* bad json */ }
+}
+
+/* ---------------- boot ---------------- */
+
+DEMO_PARAM = new URLSearchParams(location.search).get('demo');
+loadDemo();
+
+(function boot() {
+  const q = new URLSearchParams(location.search);
+  const mayProbe = location.protocol.indexOf('http') === 0 && q.get('real') !== '0';
+  if (!mayProbe) { render(); return; }
+  apiCall('/health')
+    .then((h) => {
+      if (!h || !h.ok) return null;
+      REAL = true;
+      return pullReal().then(() => {
+        if (!REAL_POLL) REAL_POLL = setInterval(pollStatusOnce, 3000);
+      });
+    })
+    .catch(() => {})
+    .then(() => render());
+})();
