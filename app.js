@@ -2009,7 +2009,7 @@ function saveDemo() {
     DEMO_FIELDS.forEach((k) => { o[k] = S[k]; });
     o.socks = S.socks;
     o.ex = S.ex;
-    o.license = { kind: S.license.kind, renews: S.license.renews };
+    o.license = { kind: S.license.kind, renews: S.license.renews, trafficLeft: S.license.trafficLeft };
     localStorage.setItem(DEMO_KEY, JSON.stringify(o));
   } catch (e) { /* storage disabled */ }
 }
